@@ -6,6 +6,9 @@ import com.example.data.local.AppPreferences
 import com.example.data.local.SiteDatabase
 import com.example.data.network.CloudflareDohProxy
 import com.example.data.network.CloudflareDohResolver
+import com.example.data.network.DohProvider
+import com.example.data.network.NetworkMonitor
+import com.example.data.network.RetryInterceptor
 import com.example.data.network.SiteMetadataFetcher
 import com.example.data.repository.SiteRepository
 import com.example.webview.FilterListRepository
@@ -15,15 +18,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import okhttp3.Cache
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 class SiteHubApp : Application() {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    val networkMonitor: NetworkMonitor by lazy { NetworkMonitor(this) }
+
     val cloudflareDohResolver: CloudflareDohResolver by lazy {
-        CloudflareDohResolver(enabled = true)
+        CloudflareDohResolver(enabled = true, provider = DohProvider.CLOUDFLARE)
     }
 
     val cloudflareDohProxy: CloudflareDohProxy by lazy {
@@ -31,9 +41,20 @@ class SiteHubApp : Application() {
     }
 
     val okHttpClient: OkHttpClient by lazy {
+        val httpCacheDir = File(cacheDir, "http_cache").apply { mkdirs() }
+        val dispatcher = Dispatcher().apply {
+            maxRequests = 64
+            maxRequestsPerHost = 12
+        }
         OkHttpClient.Builder()
             .dns(cloudflareDohResolver)
-            .connectTimeout(10, TimeUnit.SECONDS)
+            .cache(Cache(httpCacheDir, 24L * 1024L * 1024L))
+            .connectionPool(ConnectionPool(12, 5, TimeUnit.MINUTES))
+            .dispatcher(dispatcher)
+            .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+            .addInterceptor(RetryInterceptor(maxRetries = 2, baseDelayMs = 220L))
+            .retryOnConnectionFailure(true)
+            .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(12, TimeUnit.SECONDS)
             .writeTimeout(10, TimeUnit.SECONDS)
             .followRedirects(true)
@@ -60,6 +81,11 @@ class SiteHubApp : Application() {
         )
     }
 
+    fun flushNetworkCaches() {
+        cloudflareDohResolver.clearCache()
+        runCatching { okHttpClient.connectionPool.evictAll() }
+    }
+
     override fun onCreate() {
         super.onCreate()
 
@@ -76,10 +102,20 @@ class SiteHubApp : Application() {
             DynamicColors.applyToActivitiesIfAvailable(this)
         }
 
-        val dohEnabled = runCatching {
-            runBlocking { preferences.getCloudflareDohEnabledBlocking() }
-        }.getOrDefault(true)
-        cloudflareDohProxy.applyToWebView(dohEnabled)
+        val savedProviderId = runCatching {
+            runBlocking { preferences.getDohProviderIdBlocking() }
+        }.getOrDefault(DohProvider.CLOUDFLARE.id)
+        val provider = DohProvider.fromId(savedProviderId)
+        cloudflareDohResolver.selectProvider(provider)
+        cloudflareDohProxy.applyToWebView(provider.isEncryptedDoh)
+
+        networkMonitor.start()
+        appScope.launch {
+            networkMonitor.networkChangedEvents.collect {
+                // Evict stale DNS entries and sockets whenever Wi-Fi/Cellular/VPN changes
+                flushNetworkCaches()
+            }
+        }
 
         com.example.util.FaviconDecoder.configure(okHttpClient, faviconCache)
 

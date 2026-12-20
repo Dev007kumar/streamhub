@@ -16,6 +16,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 
 data class FetchedSiteMetadata(
@@ -29,6 +30,23 @@ class SiteMetadataFetcher(
     private val okHttpClient: OkHttpClient,
     private val faviconCache: FaviconCache? = null
 ) {
+
+    // Tight per-call deadlines so slow/blocked hosts never hang the Add Site or Refresh UI
+    private val probeClient: OkHttpClient by lazy {
+        okHttpClient.newBuilder()
+            .callTimeout(5, TimeUnit.SECONDS)
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(4, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val iconClient: OkHttpClient by lazy {
+        okHttpClient.newBuilder()
+            .callTimeout(3500, TimeUnit.MILLISECONDS)
+            .connectTimeout(3, TimeUnit.SECONDS)
+            .readTimeout(3, TimeUnit.SECONDS)
+            .build()
+    }
 
     private val userAgent =
         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36"
@@ -63,7 +81,8 @@ class SiteMetadataFetcher(
      */
     suspend fun verifyAndFetch(
         normalizedUrl: String,
-        bypassCache: Boolean = false
+        bypassCache: Boolean = false,
+        fetchIcons: Boolean = true
     ): Result<FetchedSiteMetadata> =
         withContext(Dispatchers.IO) {
             try {
@@ -75,7 +94,7 @@ class SiteMetadataFetcher(
                     .get()
                     .build()
 
-                okHttpClient.newCall(request).execute().use { response ->
+                probeClient.newCall(request).execute().use { response ->
                     val code = response.code
                     if (code !in 200..399) {
                         return@withContext Result.failure(
@@ -97,12 +116,28 @@ class SiteMetadataFetcher(
                     val title = rawTitle?.takeIf { it.isNotBlank() } ?: UrlUtils.fallbackName(finalUrl)
 
                     val baseUrl = parseBaseHref(html, finalUrl) ?: finalUrl
+                    val pageLinks = parseIconLinks(html, baseUrl)
+                    val ogLinks = parseOgImageLinks(html, baseUrl)
+
+                    if (!fetchIcons) {
+                        val quickHint = (pageLinks + ogLinks).firstOrNull { !it.startsWith("data:", true) }
+                            ?.let { UrlUtils.resolveIconUrl(finalUrl, it) }
+                        return@withContext Result.success(
+                            FetchedSiteMetadata(
+                                finalUrl = finalUrl,
+                                title = title,
+                                faviconUrl = quickHint,
+                                faviconBytes = null
+                            )
+                        )
+                    }
+
                     val pageCandidates = buildList {
-                        addAll(parseIconLinks(html, baseUrl))
+                        addAll(pageLinks)
                         parseManifestUrl(html, baseUrl)?.let { manifestUrl ->
                             addAll(fetchManifestIcons(manifestUrl, finalUrl))
                         }
-                        addAll(parseOgImageLinks(html, baseUrl))
+                        addAll(ogLinks)
                     }.distinct()
                     val fallbackCandidates = UrlUtils.faviconFallbackUrls(finalUrl)
                     val iconCandidates = (pageCandidates.take(6) + fallbackCandidates).distinct()
@@ -318,7 +353,7 @@ class SiteMetadataFetcher(
                 .get()
                 .build()
 
-            okHttpClient.newCall(request).execute().use { response ->
+            iconClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return emptyList()
                 val text = response.body?.source()?.let { readBoundedText(it, 64L * 1024L) } ?: return emptyList()
                 val root = JSONObject(text)
@@ -363,7 +398,7 @@ class SiteMetadataFetcher(
                 .get()
                 .build()
 
-            okHttpClient.newCall(request).execute().use { response ->
+            iconClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
                 val contentType = response.body?.contentType()?.type.orEmpty().lowercase()
                 val subtype = response.body?.contentType()?.subtype.orEmpty().lowercase()

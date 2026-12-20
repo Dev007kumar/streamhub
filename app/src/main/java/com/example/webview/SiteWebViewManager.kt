@@ -91,6 +91,20 @@ class SiteWebViewManager(
         }
     }
 
+    fun retryOfflineTabs(): Int {
+        var retried = 0
+        tabsById.values.forEach { tab ->
+            if (tab.retryIfOfflineError()) retried++
+        }
+        return retried
+    }
+
+    fun applyDataSaverMode(useCacheFirst: Boolean) {
+        tabsById.values.forEach { tab ->
+            tab.applyDataSaverCacheMode(useCacheFirst)
+        }
+    }
+
     fun destroyAll() {
         tabsById.values.forEach { tab ->
             hostContainer.removeView(tab.rootContainer)

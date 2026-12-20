@@ -60,6 +60,11 @@ class SiteManagerViewModel(
                 _uiState.update { it.copy(isAdding = false, urlError = null) }
                 _events.emit(SiteManagerEvent.ClearUrlInput)
                 _events.emit(SiteManagerEvent.ShowMessage("Added ${added.name}"))
+                if (added.faviconBytes == null) {
+                    viewModelScope.launch {
+                        runCatching { repository.refreshSiteMetadata(added.id) }
+                    }
+                }
             }.onFailure { error ->
                 val msg = error.message ?: "Could not add this site."
                 _uiState.update { it.copy(isAdding = false, urlError = msg) }

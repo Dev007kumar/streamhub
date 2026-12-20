@@ -164,41 +164,38 @@ class SiteRepository(
             return Result.failure(IllegalStateException("\"${existing.name}\" is already saved."))
         }
 
-        val fetched = metadataFetcher.verifyAndFetch(normalizedUrl)
-            .getOrElse { error -> return Result.failure(error) }
+        // Fast, bounded metadata probe: never block or fail saving a valid URL because of
+        // timeouts, slow VPNs, or Cloudflare 403/503 bot challenges that WebView handles fine.
+        val fetched = kotlinx.coroutines.withTimeoutOrNull(5_500L) {
+            metadataFetcher.verifyAndFetch(normalizedUrl, fetchIcons = false).getOrNull()
+        }
 
-        val duplicateAfterRedirect = findDuplicate(fetched.finalUrl)
+        val finalUrl = fetched?.finalUrl ?: normalizedUrl
+        val duplicateAfterRedirect = if (finalUrl != normalizedUrl) findDuplicate(finalUrl) else null
         if (duplicateAfterRedirect != null) {
             return Result.failure(IllegalStateException("\"${duplicateAfterRedirect.name}\" is already saved."))
         }
 
-        val resolvedFetchedUrl = resolveStoredIconUrl(fetched.finalUrl, fetched.faviconUrl)
-        val validFetchedBytes = fetched.faviconBytes?.takeIf { hasValidBytes(it) }
-        val fallbackResult = if (validFetchedBytes == null) {
-            fallbackFaviconFetcher(fetched.finalUrl, resolvedFetchedUrl)
-                ?.takeIf { hasValidBytes(it.second) }
-        } else {
-            null
-        }
-        val finalFaviconBytes = validFetchedBytes ?: fallbackResult?.second
-        val finalFaviconUrl = resolveStoredIconUrl(fetched.finalUrl, fallbackResult?.first)
-            ?: resolvedFetchedUrl
+        val initialTitle = fetched?.title?.takeIf { it.isNotBlank() } ?: UrlUtils.fallbackName(finalUrl)
+        val initialFaviconUrl = resolveStoredIconUrl(finalUrl, fetched?.faviconUrl)
+        val initialFaviconBytes = fetched?.faviconBytes?.takeIf { hasValidBytes(it) }
 
         val now = System.currentTimeMillis()
         val nextOrder = siteDao.getMaxSortOrder() + 1
         val isFirstSite = siteDao.countSites() == 0
 
         val entity = SiteEntity(
-            name = fetched.title.ifBlank { UrlUtils.fallbackName(fetched.finalUrl) },
-            url = fetched.finalUrl,
-            faviconUrl = finalFaviconUrl,
-            faviconBytes = finalFaviconBytes,
+            name = initialTitle,
+            url = finalUrl,
+            faviconUrl = initialFaviconUrl,
+            faviconBytes = initialFaviconBytes,
             sortOrder = nextOrder,
             isDefault = isFirstSite,
             desktopMode = false,
             blockPopups = true,
             keepScreenOn = false,
             useNativePlayer = false,
+            blockAds = true,
             createdAt = now,
             updatedAt = now
         )

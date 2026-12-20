@@ -71,6 +71,7 @@ class SiteWebViewTab(
     private var displayedErrorUrl: String? = null
     private var pendingMainFrameUrl: String? = null
     private var hasMainFrameError: Boolean = false
+    private var hasOfflineError: Boolean = false
     private var isDestroyed: Boolean = false
 
     val rootContainer: FrameLayout = FrameLayout(context).apply {
@@ -163,6 +164,7 @@ class SiteWebViewTab(
                 if (url != null) {
                     pendingMainFrameUrl = url
                     hasMainFrameError = false
+                    hasOfflineError = false
                     displayedErrorUrl = null
                     errorBinding.root.isVisible = false
                     webView.isVisible = true
@@ -233,6 +235,7 @@ class SiteWebViewTab(
                     errorCode == ERROR_CONNECT ||
                     errorCode == ERROR_TIMEOUT ||
                     errorCode == ERROR_IO
+                hasOfflineError = isOffline
                 showErrorScreen(
                     isSsl = false,
                     isOffline = isOffline,
@@ -542,6 +545,20 @@ class SiteWebViewTab(
         errorBinding.root.isVisible = false
         webView.isVisible = true
         webView.loadUrl(target)
+    }
+
+    fun retryIfOfflineError(): Boolean {
+        if (!hasMainFrameError || !hasOfflineError) return false
+        retryLastFailedOrReload()
+        return true
+    }
+
+    fun applyDataSaverCacheMode(useCacheFirst: Boolean) {
+        webView.settings.cacheMode = if (useCacheFirst) {
+            android.webkit.WebSettings.LOAD_CACHE_ELSE_NETWORK
+        } else {
+            android.webkit.WebSettings.LOAD_DEFAULT
+        }
     }
 
     fun canGoBack(): Boolean = webView.canGoBack()

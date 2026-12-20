@@ -260,4 +260,21 @@
     <string name="shield_filters_update">Update lists</string>
     <string name="shield_filters_updated">Updated %1$s ad &amp; badware rules</string>
     <string name="shield_filters_failed">Could not update filter lists</string>
+
+    <string name="network_provider_label">Encrypted DNS provider</string>
+    <string name="network_dns_cloudflare">Cloudflare</string>
+    <string name="network_dns_adguard">AdGuard</string>
+    <string name="network_dns_google">Google</string>
+    <string name="network_dns_system">System</string>
+    <string name="network_provider_switched">DNS switched to %1$s</string>
+    <string name="network_telemetry_fmt">DoH %1$d ms • %2$d%% cache hit • %3$d cached</string>
+    <string name="network_telemetry_idle">Ready • %1$d cached</string>
+    <string name="network_test_dns">Test DNS</string>
+    <string name="network_flush_dns">Flush DNS</string>
+    <string name="network_dns_flushed">DNS cache &amp; connection pool cleared</string>
+    <string name="network_auto_retry">Auto-retry on reconnect</string>
+    <string name="network_auto_retry_desc">Reload offline tabs automatically when internet returns</string>
+    <string name="network_data_saver">Data saver on mobile data</string>
+    <string name="network_data_saver_desc">Prefer cached pages when on metered cellular networks</string>
+    <string name="network_reconnected_retrying">Back online — reloading offline tab</string>
 </resources>

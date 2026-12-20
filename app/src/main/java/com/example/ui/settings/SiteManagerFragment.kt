@@ -300,9 +300,10 @@ class SiteManagerFragment : Fragment() {
     private fun setupShieldAndDnsControls() {
         val app = requireActivity().application as SiteHubApp
         val preferences = app.preferences
+        val dohResolver = app.cloudflareDohResolver
         val dohProxy = app.cloudflareDohProxy
         val filterRepo = app.filterListRepository
-        var initializingDoh = true
+        var initializingControls = true
 
         binding.storageCard.tvShieldStats.text = getString(
             R.string.shield_filters_stats,
@@ -310,36 +311,87 @@ class SiteManagerFragment : Fragment() {
             com.example.webview.AdTrackerBlocker.blockedCount().toString()
         )
 
-        fun updateDohLabel(enabled: Boolean) {
+        fun updateDohLabel(provider: com.example.data.network.DohProvider) {
             if (_binding == null) return
             binding.storageCard.tvDohStatus.text = when {
-                !enabled -> getString(R.string.shield_dns_off)
-                dohProxy.isProxyOverrideSupported() -> getString(R.string.shield_dns_active)
+                !provider.isEncryptedDoh -> getString(R.string.shield_dns_off)
+                dohProxy.isProxyOverrideSupported() ->
+                    "${provider.displayName} • ${getString(R.string.shield_dns_active)}"
                 else -> getString(R.string.shield_dns_fallback)
             }
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
-            val savedDoh = preferences.getCloudflareDohEnabledBlocking()
+            val savedProvider = com.example.data.network.DohProvider.fromId(
+                preferences.getDohProviderIdBlocking()
+            )
+            val autoRetry = preferences.getAutoRetryOnReconnectBlocking()
+            val dataSaver = preferences.getDataSaverOnMeteredBlocking()
             if (_binding == null) return@launch
-            binding.storageCard.switchCloudflareDoh.isChecked = savedDoh
-            updateDohLabel(savedDoh)
-            initializingDoh = false
+
+            val chipId = when (savedProvider) {
+                com.example.data.network.DohProvider.CLOUDFLARE -> R.id.chipDnsCloudflare
+                com.example.data.network.DohProvider.ADGUARD -> R.id.chipDnsAdguard
+                com.example.data.network.DohProvider.GOOGLE -> R.id.chipDnsGoogle
+                com.example.data.network.DohProvider.SYSTEM -> R.id.chipDnsSystem
+            }
+            binding.storageCard.chipGroupDnsProvider.check(chipId)
+            binding.storageCard.switchAutoRetry.isChecked = autoRetry
+            binding.storageCard.switchDataSaver.isChecked = dataSaver
+            updateDohLabel(savedProvider)
+            initializingControls = false
         }
 
-        binding.storageCard.switchCloudflareDoh.setOnCheckedChangeListener { _, isChecked ->
-            if (initializingDoh) return@setOnCheckedChangeListener
+        binding.storageCard.chipGroupDnsProvider.setOnCheckedStateChangeListener { _, checkedIds ->
+            if (initializingControls) return@setOnCheckedStateChangeListener
+            val selectedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+            val provider = when (selectedId) {
+                R.id.chipDnsAdguard -> com.example.data.network.DohProvider.ADGUARD
+                R.id.chipDnsGoogle -> com.example.data.network.DohProvider.GOOGLE
+                R.id.chipDnsSystem -> com.example.data.network.DohProvider.SYSTEM
+                else -> com.example.data.network.DohProvider.CLOUDFLARE
+            }
             viewLifecycleOwner.lifecycleScope.launch {
-                preferences.setCloudflareDohEnabled(isChecked)
-                dohProxy.applyToWebView(isChecked) {
-                    view?.post { updateDohLabel(isChecked) }
+                preferences.setDohProviderId(provider.id)
+                dohResolver.selectProvider(provider)
+                dohProxy.applyToWebView(provider.isEncryptedDoh) {
+                    view?.post { updateDohLabel(provider) }
                 }
-                showSnackbar(
-                    getString(
-                        if (isChecked) R.string.shield_dns_enabled_toast
-                        else R.string.shield_dns_disabled_toast
-                    )
-                )
+                showSnackbar(getString(R.string.network_provider_switched, provider.displayName))
+            }
+        }
+
+        binding.storageCard.btnTestDns.setOnClickListener {
+            binding.storageCard.btnTestDns.isEnabled = false
+            binding.storageCard.btnTestDns.alpha = 0f
+            binding.storageCard.progressTestDns.isVisible = true
+            viewLifecycleOwner.lifecycleScope.launch {
+                val diag = dohResolver.runSelfTest()
+                if (_binding != null) {
+                    binding.storageCard.btnTestDns.isEnabled = true
+                    binding.storageCard.btnTestDns.alpha = 1f
+                    binding.storageCard.progressTestDns.isVisible = false
+                    showSnackbar(diag.message, isError = !diag.success)
+                }
+            }
+        }
+
+        binding.storageCard.btnFlushDns.setOnClickListener {
+            app.flushNetworkCaches()
+            showSnackbar(getString(R.string.network_dns_flushed))
+        }
+
+        binding.storageCard.switchAutoRetry.setOnCheckedChangeListener { _, isChecked ->
+            if (initializingControls) return@setOnCheckedChangeListener
+            viewLifecycleOwner.lifecycleScope.launch {
+                preferences.setAutoRetryOnReconnect(isChecked)
+            }
+        }
+
+        binding.storageCard.switchDataSaver.setOnCheckedChangeListener { _, isChecked ->
+            if (initializingControls) return@setOnCheckedChangeListener
+            viewLifecycleOwner.lifecycleScope.launch {
+                preferences.setDataSaverOnMetered(isChecked)
             }
         }
 
@@ -355,9 +407,9 @@ class SiteManagerFragment : Fragment() {
         }
 
         binding.storageCard.btnSystemPrivateDns.setOnClickListener {
-            val host = com.example.data.network.CloudflareDohResolver.PRIVATE_DNS_HOSTNAME
+            val host = dohResolver.provider.privateDnsHostname
             val clipboard = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Cloudflare Private DNS", host))
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Private DNS", host))
             showSnackbar(getString(R.string.shield_private_dns_copied, host))
             val intent = android.content.Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)
             runCatching { startActivity(intent) }
@@ -365,6 +417,31 @@ class SiteManagerFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    app.networkMonitor.status.collect { net ->
+                        if (_binding == null) return@collect
+                        binding.storageCard.tvNetworkStatus.text = net.shortLabel()
+                        val colorRes = if (net.isOnline) R.color.brand_cyan else R.color.status_error
+                        binding.storageCard.tvNetworkStatus.setTextColor(
+                            androidx.core.content.ContextCompat.getColor(requireContext(), colorRes)
+                        )
+                    }
+                }
+                launch {
+                    dohResolver.statsFlow.collect { stats ->
+                        if (_binding == null) return@collect
+                        binding.storageCard.tvDnsTelemetry.text = if (stats.lastLatencyMs > 0L) {
+                            getString(
+                                R.string.network_telemetry_fmt,
+                                stats.lastLatencyMs,
+                                stats.hitRatePercent,
+                                stats.cacheSize
+                            )
+                        } else {
+                            getString(R.string.network_telemetry_idle, stats.cacheSize)
+                        }
+                    }
+                }
                 launch {
                     filterRepo.status.collect { status ->
                         if (_binding == null) return@collect

@@ -238,6 +238,35 @@ class SiteRepositoryFaviconTest {
     }
 
     @Test
+    fun addSiteFromUrl_savesGracefullyOnTimeoutOrBotBlock() = runBlocking {
+        val dao = FakeSiteDao()
+        val timeoutClient = OkHttpClient.Builder()
+            .addInterceptor { throw java.net.SocketTimeoutException("Read timed out") }
+            .build()
+        val repoTimeout = createRepo(dao, fetcher = SiteMetadataFetcher(timeoutClient))
+
+        val timeoutResult = repoTimeout.addSiteFromUrl("https://slow.example.com/")
+        assertTrue(timeoutResult.isSuccess)
+        assertEquals("https://slow.example.com/", timeoutResult.getOrThrow().url)
+        assertEquals("Slow", timeoutResult.getOrThrow().name)
+
+        // Duplicate URL is still rejected
+        val dupResult = repoTimeout.addSiteFromUrl("https://slow.example.com/")
+        assertTrue(dupResult.isFailure)
+
+        // Cloudflare-style HTTP 403 still saves cleanly
+        val repo403 = createRepo(dao, fetcher = createFetcher(responseCode = 403))
+        val cfResult = repo403.addSiteFromUrl("protected.example.org")
+        assertTrue(cfResult.isSuccess)
+        assertEquals("https://protected.example.org/", cfResult.getOrThrow().url)
+        assertEquals("Protected", cfResult.getOrThrow().name)
+
+        // Invalid syntax is still rejected
+        val badResult = repo403.addSiteFromUrl("not a valid url")
+        assertTrue(badResult.isFailure)
+    }
+
+    @Test
     fun updateSiteDetails_normalizesUrlPreventsDuplicatesAndSavesCategory() = runBlocking {
         val dao = FakeSiteDao()
         val id1 = dao.insertSite(

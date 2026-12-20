@@ -118,6 +118,7 @@ class MainActivity : AppCompatActivity() {
         observeSites()
         showBriefBrandedSplash(skipDelay = savedInstanceState != null)
         requestMediaPermissionsIfNeeded()
+        observeNetworkState()
 
         if (savedInstanceState == null) {
             handleIncomingShareIntent(intent)
@@ -147,6 +148,35 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIncomingShareIntent(intent)
+    }
+
+    private fun observeNetworkState() {
+        val app = application as SiteHubApp
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                launch {
+                    app.networkMonitor.reconnectedEvents.collect {
+                        val autoRetry = app.preferences.getAutoRetryOnReconnectBlocking()
+                        if (autoRetry) {
+                            val retried = webViewManager.retryOfflineTabs()
+                            if (retried > 0) {
+                                Snackbar.make(
+                                    binding.root,
+                                    getString(R.string.network_reconnected_retrying),
+                                    Snackbar.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
+                }
+                launch {
+                    app.networkMonitor.status.collect { status ->
+                        val saverEnabled = app.preferences.getDataSaverOnMeteredBlocking()
+                        webViewManager.applyDataSaverMode(saverEnabled && status.isMetered)
+                    }
+                }
+            }
+        }
     }
 
     private fun shouldUseNavRail(config: Configuration = resources.configuration): Boolean {

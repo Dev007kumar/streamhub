@@ -24,6 +24,9 @@ class AppPreferences(private val context: Context) {
     private val keyThemeMode = intPreferencesKey("theme_mode")
     private val keyDynamicColors = booleanPreferencesKey("dynamic_colors_enabled")
     private val keyCloudflareDoh = booleanPreferencesKey("cloudflare_doh_enabled")
+    private val keyDohProvider = androidx.datastore.preferences.core.stringPreferencesKey("doh_provider_id")
+    private val keyAutoRetryReconnect = booleanPreferencesKey("auto_retry_reconnect")
+    private val keyDataSaverMetered = booleanPreferencesKey("data_saver_metered")
 
     val lastOpenedSiteId: Flow<Long?> = context.siteHubDataStore.data.map { prefs ->
         prefs[keyLastOpenedSiteId]
@@ -41,11 +44,36 @@ class AppPreferences(private val context: Context) {
         prefs[keyCloudflareDoh] ?: true
     }
 
+    val dohProviderId: Flow<String> = context.siteHubDataStore.data.map { prefs ->
+        val saved = prefs[keyDohProvider]
+        if (!saved.isNullOrBlank()) {
+            saved
+        } else if (prefs[keyCloudflareDoh] == false) {
+            "system"
+        } else {
+            "cloudflare"
+        }
+    }
+
+    val autoRetryOnReconnect: Flow<Boolean> = context.siteHubDataStore.data.map { prefs ->
+        prefs[keyAutoRetryReconnect] ?: true
+    }
+
+    val dataSaverOnMetered: Flow<Boolean> = context.siteHubDataStore.data.map { prefs ->
+        prefs[keyDataSaverMetered] ?: false
+    }
+
     suspend fun getThemeModeBlocking(): Int = themeMode.first()
 
     suspend fun getDynamicColorsBlocking(): Boolean = dynamicColorsEnabled.first()
 
     suspend fun getCloudflareDohEnabledBlocking(): Boolean = cloudflareDohEnabled.first()
+
+    suspend fun getDohProviderIdBlocking(): String = dohProviderId.first()
+
+    suspend fun getAutoRetryOnReconnectBlocking(): Boolean = autoRetryOnReconnect.first()
+
+    suspend fun getDataSaverOnMeteredBlocking(): Boolean = dataSaverOnMetered.first()
 
     suspend fun hasSeededDefaults(): Boolean {
         return context.siteHubDataStore.data.first()[keyDefaultsSeeded] ?: false
@@ -78,6 +106,26 @@ class AppPreferences(private val context: Context) {
     suspend fun setCloudflareDohEnabled(enabled: Boolean) {
         context.siteHubDataStore.edit { prefs ->
             prefs[keyCloudflareDoh] = enabled
+            prefs[keyDohProvider] = if (enabled) "cloudflare" else "system"
+        }
+    }
+
+    suspend fun setDohProviderId(providerId: String) {
+        context.siteHubDataStore.edit { prefs ->
+            prefs[keyDohProvider] = providerId
+            prefs[keyCloudflareDoh] = providerId != "system"
+        }
+    }
+
+    suspend fun setAutoRetryOnReconnect(enabled: Boolean) {
+        context.siteHubDataStore.edit { prefs ->
+            prefs[keyAutoRetryReconnect] = enabled
+        }
+    }
+
+    suspend fun setDataSaverOnMetered(enabled: Boolean) {
+        context.siteHubDataStore.edit { prefs ->
+            prefs[keyDataSaverMetered] = enabled
         }
     }
 }
