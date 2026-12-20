@@ -42,7 +42,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:contentDescription="@null"
-                android:padding="6dp"
+                android:padding="2dp"
                 android:scaleType="fitCenter" />
 
             <TextView
@@ -131,6 +131,18 @@
                         android:visibility="gone" />
 
                     <TextView
+                        android:id="@+id/pillCategory"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="5dp"
+                        android:background="@drawable/bg_pill_muted"
+                        android:paddingHorizontal="7dp"
+                        android:paddingVertical="2dp"
+                        android:textColor="@color/text_primary"
+                        android:textSize="10sp"
+                        android:visibility="gone" />
+
+                    <TextView
                         android:id="@+id/pillDesktop"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -147,11 +159,24 @@
                         android:id="@+id/pillKeepAwake"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginEnd="5dp"
                         android:background="@drawable/bg_pill_muted"
                         android:paddingHorizontal="7dp"
                         android:paddingVertical="2dp"
                         android:text="@string/chip_keep_awake"
                         android:textColor="@color/brand_indigo"
+                        android:textSize="10sp"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/pillAdBlock"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_pill_muted"
+                        android:paddingHorizontal="7dp"
+                        android:paddingVertical="2dp"
+                        android:text="@string/chip_ad_block"
+                        android:textColor="@color/status_success"
                         android:textSize="10sp"
                         android:visibility="gone" />
                 </LinearLayout>

@@ -19,6 +19,7 @@ import com.example.databinding.FragmentHubBinding
 import com.example.util.FaviconDecoder
 import com.example.util.UrlUtils
 import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class HubFragment : Fragment() {
@@ -44,7 +45,15 @@ class HubFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        siteAdapter = HubSiteAdapter { site -> onSiteClicked(site) }
+        val repository = (requireActivity().application as SiteHubApp).siteRepository
+        siteAdapter = HubSiteAdapter(
+            onSiteClick = { site -> onSiteClicked(site) },
+            onFaviconResolved = { site, resolvedUrl, bytes ->
+                lifecycleScope.launch(Dispatchers.IO) {
+                    repository.saveFaviconIfMissingOrBroken(site.id, bytes, resolvedUrl)
+                }
+            }
+        )
         binding.rvHubSites.apply {
             layoutManager = LinearLayoutManager(requireContext())
             adapter = siteAdapter
@@ -107,12 +116,19 @@ class HubFragment : Fragment() {
         if (defaultSite != null) {
             binding.tvDefaultName.text = defaultSite.name
             binding.tvDefaultHost.text = UrlUtils.displayHost(defaultSite.url)
+            val repository = (requireActivity().application as SiteHubApp).siteRepository
             FaviconDecoder.bindFaviconOrInitial(
                 imageView = binding.ivDefaultFavicon,
                 fallbackBadge = binding.tvDefaultInitial,
                 bytes = defaultSite.faviconBytes,
                 siteName = defaultSite.name,
-                url = defaultSite.url
+                url = defaultSite.url,
+                faviconUrl = defaultSite.faviconUrl,
+                onFaviconResolved = { resolvedUrl, bytes ->
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        repository.saveFaviconIfMissingOrBroken(defaultSite.id, bytes, resolvedUrl)
+                    }
+                }
             )
             binding.cardDefaultSite.setOnClickListener { onSiteClicked(defaultSite) }
         }

@@ -146,10 +146,29 @@ object UrlUtils {
     }
 
     fun resolveUrl(baseUrl: String, candidate: String): String? {
-        val trimmed = candidate.trim()
-        if (trimmed.isEmpty() || trimmed.startsWith("data:", ignoreCase = true)) return null
+        val cleaned = unescapeHtmlEntities(candidate)
+            .trim()
+            .replace('\\', '/')
+            .substringBefore('#')
+        if (cleaned.isEmpty() ||
+            cleaned.startsWith("data:", ignoreCase = true) ||
+            cleaned.startsWith("javascript:", ignoreCase = true) ||
+            cleaned.startsWith("mailto:", ignoreCase = true)
+        ) {
+            return null
+        }
+
+        val normalizedCandidate = when {
+            cleaned.startsWith("//") -> {
+                val baseScheme = runCatching { URI(baseUrl).scheme?.lowercase() }.getOrNull()
+                val scheme = if (baseScheme == "http" || baseScheme == "https") baseScheme else "https"
+                "$scheme:$cleaned"
+            }
+            else -> cleaned
+        }.replace(" ", "%20")
+
         return try {
-            val resolved = URL(URL(baseUrl), trimmed).toString()
+            val resolved = URL(URL(baseUrl), normalizedCandidate).toString()
             if (resolved.startsWith("http://", true) || resolved.startsWith("https://", true)) {
                 resolved
             } else {
@@ -158,6 +177,62 @@ object UrlUtils {
         } catch (_: Exception) {
             null
         }
+    }
+
+    /**
+     * Resolves an icon URL against [baseUrl], preserving `data:image/...` URIs (non-SVG)
+     * and normalizing relative, protocol-relative, and HTML-escaped HTTP(S) URLs.
+     */
+    fun resolveIconUrl(baseUrl: String, candidate: String?): String? {
+        if (candidate.isNullOrBlank()) return null
+        val cleaned = unescapeHtmlEntities(candidate).trim()
+        if (cleaned.startsWith("data:image/", ignoreCase = true)) {
+            return cleaned.takeUnless { it.contains("svg", ignoreCase = true) }
+        }
+        return resolveUrl(baseUrl, cleaned)
+    }
+
+    fun upgradeToHttps(url: String): String {
+        return if (url.startsWith("http://", ignoreCase = true)) "https://${url.substring(7)}" else url
+    }
+
+    /**
+     * Builds an ordered, deduplicated fallback list of candidate icon URLs for [siteUrl].
+     */
+    fun faviconFallbackUrls(siteUrl: String, faviconUrl: String? = null): List<String> {
+        val origin = originOf(siteUrl)
+        val host = runCatching { URI(siteUrl).host?.lowercase()?.takeIf { it.isNotBlank() } }.getOrNull()
+        val resolvedPrimary = resolveIconUrl(siteUrl, faviconUrl)
+
+        return buildList {
+            if (resolvedPrimary != null) {
+                if (resolvedPrimary.startsWith("http://", ignoreCase = true)) {
+                    add(upgradeToHttps(resolvedPrimary))
+                }
+                add(resolvedPrimary)
+            }
+            if (origin != null) {
+                val secureOrigin = upgradeToHttps(origin)
+                add("$secureOrigin/apple-touch-icon.png")
+                add("$secureOrigin/favicon.ico")
+            }
+            if (host != null) {
+                add("https://www.google.com/s2/favicons?domain=$host&sz=128")
+                add("https://icons.duckduckgo.com/ip3/$host.ico")
+            }
+        }.distinct()
+    }
+
+    fun unescapeHtmlEntities(raw: String): String {
+        return raw
+            .replace("&amp;", "&", ignoreCase = true)
+            .replace("&#38;", "&")
+            .replace("&#x26;", "&", ignoreCase = true)
+            .replace("&#x2F;", "/", ignoreCase = true)
+            .replace("&#47;", "/")
+            .replace("&quot;", "\"", ignoreCase = true)
+            .replace("&#39;", "'")
+            .replace("&#x27;", "'", ignoreCase = true)
     }
 
     fun displayHost(url: String): String {

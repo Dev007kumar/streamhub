@@ -20,11 +20,14 @@ class ManagedSiteAdapter(
     private val onStartDrag: (RecyclerView.ViewHolder) -> Unit,
     private val onReloadClick: (Site) -> Unit,
     private val onMoreClick: (View, Site) -> Unit,
-    private val onRowClick: (Site) -> Unit
+    private val onRowClick: (Site) -> Unit,
+    private val onFaviconBytesResolved: ((Site, ByteArray) -> Unit)? = null,
+    private val onFaviconResolved: ((Site, String?, ByteArray) -> Unit)? = null
 ) : RecyclerView.Adapter<ManagedSiteAdapter.ManagedSiteViewHolder>() {
 
     private val items = mutableListOf<Site>()
     private var reloadingIds: Set<Long> = emptySet()
+    private var dragEnabled: Boolean = true
     var isDragging: Boolean = false
 
     init {
@@ -37,13 +40,15 @@ class ManagedSiteAdapter(
 
     fun currentOrderedIds(): List<Long> = items.map { it.id }
 
-    fun submitSites(newSites: List<Site>, newReloadingIds: Set<Long>) {
+    fun submitSites(newSites: List<Site>, newReloadingIds: Set<Long>, allowDrag: Boolean = true) {
         if (isDragging) {
             reloadingIds = newReloadingIds
             return
         }
         val oldReloading = reloadingIds
+        val oldAllowDrag = dragEnabled
         reloadingIds = newReloadingIds
+        dragEnabled = allowDrag
 
         val diffResult = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize(): Int = items.size
@@ -56,6 +61,7 @@ class ManagedSiteAdapter(
                 val oldItem = items[oldItemPosition]
                 val newItem = newSites[newItemPosition]
                 return oldItem == newItem &&
+                    oldAllowDrag == allowDrag &&
                     oldReloading.contains(oldItem.id) == newReloadingIds.contains(newItem.id)
             }
         })
@@ -99,10 +105,18 @@ class ManagedSiteAdapter(
             binding.tvSiteUrl.text = UrlUtils.displayHost(site.url)
             binding.ivDefaultStar.isVisible = site.isDefault
             binding.pillDefault.isVisible = site.isDefault
+            val trimmedCat = site.category.trim()
+            binding.pillCategory.isVisible = trimmedCat.isNotEmpty()
+            binding.pillCategory.text = trimmedCat
             binding.pillDesktop.isVisible = site.settings.desktopMode
             binding.pillKeepAwake.isVisible = site.settings.keepScreenOn
+            binding.pillAdBlock.isVisible = site.settings.blockAds
             binding.rowPills.isVisible =
-                site.isDefault || site.settings.desktopMode || site.settings.keepScreenOn
+                site.isDefault ||
+                    trimmedCat.isNotEmpty() ||
+                    site.settings.desktopMode ||
+                    site.settings.keepScreenOn ||
+                    site.settings.blockAds
 
             binding.ivSiteFavicon.contentDescription =
                 ctx.getString(R.string.cd_site_favicon, site.name)
@@ -118,7 +132,14 @@ class ManagedSiteAdapter(
                 fallbackBadge = binding.tvSiteInitial,
                 bytes = site.faviconBytes,
                 siteName = site.name,
-                url = site.url
+                url = site.url,
+                faviconUrl = site.faviconUrl,
+                onBytesResolved = onFaviconBytesResolved?.let { callback ->
+                    { resolvedBytes -> callback(site, resolvedBytes) }
+                },
+                onFaviconResolved = onFaviconResolved?.let { callback ->
+                    { resolvedUrl, resolvedBytes -> callback(site, resolvedUrl, resolvedBytes) }
+                }
             )
 
             binding.btnReloadSite.isVisible = !isReloading
@@ -128,8 +149,10 @@ class ManagedSiteAdapter(
             binding.btnMoreOptions.setOnClickListener { anchor -> onMoreClick(anchor, site) }
             binding.cardManagedSite.setOnClickListener { onRowClick(site) }
 
+            binding.btnDragHandle.isEnabled = dragEnabled
+            binding.btnDragHandle.alpha = if (dragEnabled) 1f else 0.3f
             binding.btnDragHandle.setOnTouchListener { _, event ->
-                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                if (dragEnabled && event.actionMasked == MotionEvent.ACTION_DOWN) {
                     onStartDrag(this)
                 }
                 false

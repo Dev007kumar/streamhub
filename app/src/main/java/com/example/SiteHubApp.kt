@@ -31,7 +31,12 @@ class SiteHubApp : Application() {
 
     val database: SiteDatabase by lazy { SiteDatabase.getInstance(this) }
     val preferences: AppPreferences by lazy { AppPreferences(this) }
-    val metadataFetcher: SiteMetadataFetcher by lazy { SiteMetadataFetcher(okHttpClient) }
+    val faviconCache: com.example.util.FaviconCache by lazy {
+        com.example.util.FaviconCache.create(this)
+    }
+    val metadataFetcher: SiteMetadataFetcher by lazy {
+        SiteMetadataFetcher(okHttpClient, faviconCache)
+    }
     val siteRepository: SiteRepository by lazy {
         SiteRepository(
             siteDao = database.siteDao(),
@@ -55,6 +60,8 @@ class SiteHubApp : Application() {
         if (useDynamic) {
             DynamicColors.applyToActivitiesIfAvailable(this)
         }
+
+        com.example.util.FaviconDecoder.configure(okHttpClient, faviconCache)
 
         appScope.launch {
             siteRepository.ensureDefaultSitesSeeded()

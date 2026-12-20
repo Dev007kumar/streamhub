@@ -13,7 +13,9 @@ import com.example.util.FaviconDecoder
 import com.example.util.UrlUtils
 
 class HubSiteAdapter(
-    private val onSiteClick: (Site) -> Unit
+    private val onSiteClick: (Site) -> Unit,
+    private val onFaviconBytesResolved: ((Site, ByteArray) -> Unit)? = null,
+    private val onFaviconResolved: ((Site, String?, ByteArray) -> Unit)? = null
 ) : ListAdapter<Site, HubSiteAdapter.HubSiteViewHolder>(SiteDiffCallback) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): HubSiteViewHolder {
@@ -22,7 +24,7 @@ class HubSiteAdapter(
             parent,
             false
         )
-        return HubSiteViewHolder(binding, onSiteClick)
+        return HubSiteViewHolder(binding, onSiteClick, onFaviconBytesResolved, onFaviconResolved)
     }
 
     override fun onBindViewHolder(holder: HubSiteViewHolder, position: Int) {
@@ -31,7 +33,9 @@ class HubSiteAdapter(
 
     class HubSiteViewHolder(
         private val binding: ItemHubSiteBinding,
-        private val onSiteClick: (Site) -> Unit
+        private val onSiteClick: (Site) -> Unit,
+        private val onFaviconBytesResolved: ((Site, ByteArray) -> Unit)?,
+        private val onFaviconResolved: ((Site, String?, ByteArray) -> Unit)?
     ) : RecyclerView.ViewHolder(binding.root) {
 
         fun bind(site: Site) {
@@ -46,7 +50,14 @@ class HubSiteAdapter(
                 fallbackBadge = binding.tvInitial,
                 bytes = site.faviconBytes,
                 siteName = site.name,
-                url = site.url
+                url = site.url,
+                faviconUrl = site.faviconUrl,
+                onBytesResolved = onFaviconBytesResolved?.let { callback ->
+                    { resolvedBytes -> callback(site, resolvedBytes) }
+                },
+                onFaviconResolved = onFaviconResolved?.let { callback ->
+                    { resolvedUrl, resolvedBytes -> callback(site, resolvedUrl, resolvedBytes) }
+                }
             )
 
             binding.cardHubSite.setOnClickListener { onSiteClick(site) }

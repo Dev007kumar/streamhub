@@ -187,4 +187,56 @@
     <string name="settings_dynamic_colors">Material 3 dynamic colors</string>
     <string name="settings_dynamic_colors_desc">Match accent colors to your wallpaper (Android 12+)</string>
     <string name="settings_theme_restart_hint">Theme preference updated</string>
+
+    <!-- Site organization, quick edit, bulk refresh, ad blocking, storage & downloads -->
+    <string name="manager_search_hint">Search name, URL, or category</string>
+    <string name="manager_refresh_all">Refresh all favicons</string>
+    <string name="manager_refresh_all_done">Refreshed %1$d site(s)</string>
+    <string name="manager_refresh_all_partial">Refreshed %1$d site(s), %2$d failed</string>
+    <string name="manager_filter_all">All</string>
+    <string name="manager_no_matches_title">No matching sites</string>
+    <string name="manager_no_matches_subtitle">Try a different search or switch the category filter.</string>
+    <string name="action_edit_site">Edit name, URL &amp; category</string>
+    <string name="dialog_edit_site_title">Edit site</string>
+    <string name="dialog_edit_url_hint">Website URL</string>
+    <string name="dialog_edit_category_hint">Category (optional)</string>
+    <string name="dialog_edit_saved">Updated %1$s</string>
+    <string name="category_video">Video</string>
+    <string name="category_music">Music</string>
+    <string name="category_news">News</string>
+    <string name="category_tools">Tools</string>
+
+    <string name="settings_block_ads">Block ads &amp; trackers</string>
+    <string name="settings_block_ads_desc">Filter common third-party ad networks, popunders, and analytics scripts</string>
+    <string name="chip_ad_block">Ad block</string>
+
+    <string name="storage_privacy_section">Storage, Privacy &amp; Downloads</string>
+    <string name="storage_favicon_cache_label">Favicon disk &amp; memory cache</string>
+    <string name="storage_cache_size">%1$s cached on device</string>
+    <string name="storage_cache_size_zero">0 KB cached on device</string>
+    <string name="storage_clear_cache">Clear cache</string>
+    <string name="storage_cache_cleared">Favicon cache cleared</string>
+    <string name="storage_clear_cookies">Clear cookies</string>
+    <string name="storage_clear_cookies_title">Clear browsing data?</string>
+    <string name="storage_clear_cookies_message">This removes cookies, cached pages, and site storage for all WebView tabs. You may need to sign in again.</string>
+    <string name="storage_clear_cookies_confirm">Clear data</string>
+    <string name="storage_cookies_cleared">Cookies &amp; WebView data cleared</string>
+    <string name="manager_downloads_button">Downloads</string>
+
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_subtitle">Files downloaded through SiteHub</string>
+    <string name="downloads_empty_title">No downloads yet</string>
+    <string name="downloads_empty_subtitle">Files you download from saved sites will appear here with progress and quick open.</string>
+    <string name="downloads_status_running">Downloading</string>
+    <string name="downloads_status_completed">Completed</string>
+    <string name="downloads_status_paused">Paused</string>
+    <string name="downloads_status_pending">Queued</string>
+    <string name="downloads_status_failed">Failed</string>
+    <string name="downloads_remove_confirm_title">Remove download?</string>
+    <string name="downloads_remove_confirm_msg">Remove \"%1$s\" from the download list and delete the downloaded file?</string>
+    <string name="downloads_open_error">No app found to open this file.</string>
+    <string name="downloads_removed">Removed download</string>
+    <string name="downloads_cd_back">Close downloads</string>
+    <string name="downloads_cd_refresh">Refresh downloads</string>
+    <string name="downloads_cd_remove">Remove %1$s</string>
 </resources>

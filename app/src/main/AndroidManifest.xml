@@ -63,6 +63,12 @@
             android:supportsPictureInPicture="true"
             android:theme="@style/Theme.SiteHub.Player" />
 
+        <!-- In-app Downloads list screen -->
+        <activity
+            android:name=".ui.downloads.DownloadsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.SiteHub" />
+
         <!-- Background foreground-service Media3 MediaSessionService -->
         <service
             android:name=".player.PlaybackService"

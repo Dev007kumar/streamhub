@@ -3,13 +3,14 @@ package com.example.data.local
 import android.util.Base64
 import com.example.data.model.Site
 import com.example.data.model.SiteSettings
+import com.example.util.ImageBytesUtils
 import com.example.util.UrlUtils
 import org.json.JSONArray
 import org.json.JSONObject
 
 object SiteJsonSerializer {
 
-    private const val SCHEMA_VERSION = 2
+    private const val SCHEMA_VERSION = 3
 
     data class ImportResult(
         val sites: List<Site>,
@@ -36,6 +37,7 @@ object SiteJsonSerializer {
                     }
                     put("order", index)
                     put("isDefault", site.isDefault)
+                    put("category", site.category)
                     put(
                         "settings",
                         JSONObject().apply {
@@ -43,6 +45,7 @@ object SiteJsonSerializer {
                             put("blockPopups", site.settings.blockPopups)
                             put("keepScreenOn", site.settings.keepScreenOn)
                             put("useNativePlayer", site.settings.useNativePlayer)
+                            put("blockAds", site.settings.blockAds)
                         }
                     )
                 }
@@ -90,15 +93,19 @@ object SiteJsonSerializer {
                 val url = normalized.url
                 val rawName = item.optString("name", "").trim()
                 val name = rawName.ifBlank { UrlUtils.fallbackName(url) }
-                val faviconUrl = item.optString("faviconUrl", "").takeIf {
+                val rawFaviconUrl = item.optString("faviconUrl", "").takeIf {
                     it.isNotBlank() && it != "null"
                 }
+                val faviconUrl = UrlUtils.resolveIconUrl(url, rawFaviconUrl)
                 val faviconBase64 = item.optString("faviconBase64", "").takeIf { it.isNotBlank() }
                 val faviconBytes = faviconBase64?.let {
-                    runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull()
+                    runCatching { Base64.decode(it, Base64.DEFAULT) }
+                        .getOrNull()
+                        ?.takeIf { bytes -> bytes.isNotEmpty() && ImageBytesUtils.looksLikeRasterImage(bytes) }
                 }
                 val order = item.optInt("order", i)
                 val isDefault = item.optBoolean("isDefault", false)
+                val category = item.optString("category", "").trim().take(32)
                 val settingsObj = item.optJSONObject("settings")
                 val settings = SiteSettings(
                     desktopMode = settingsObj?.optBoolean("desktopMode", false)
@@ -108,7 +115,9 @@ object SiteJsonSerializer {
                     keepScreenOn = settingsObj?.optBoolean("keepScreenOn", false)
                         ?: item.optBoolean("keepScreenOn", false),
                     useNativePlayer = settingsObj?.optBoolean("useNativePlayer", false)
-                        ?: item.optBoolean("useNativePlayer", false)
+                        ?: item.optBoolean("useNativePlayer", false),
+                    blockAds = settingsObj?.optBoolean("blockAds", true)
+                        ?: item.optBoolean("blockAds", true)
                 )
 
                 parsedSites.add(
@@ -119,6 +128,7 @@ object SiteJsonSerializer {
                         faviconBytes = faviconBytes,
                         order = order,
                         isDefault = isDefault,
+                        category = category,
                         settings = settings
                     )
                 )

@@ -34,6 +34,8 @@ object WebViewConfigHelper {
             displayZoomControls = false
             setSupportZoom(true)
             cacheMode = WebSettings.LOAD_DEFAULT
+            loadsImagesAutomatically = true
+            blockNetworkImage = false
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             applyPerSiteSettings(this, siteSettings)
         }

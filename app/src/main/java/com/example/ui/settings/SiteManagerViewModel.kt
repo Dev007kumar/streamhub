@@ -39,6 +39,18 @@ class SiteManagerViewModel(
         }
     }
 
+    fun updateSearchQuery(query: String) {
+        if (_uiState.value.searchQuery != query) {
+            _uiState.update { it.copy(searchQuery = query) }
+        }
+    }
+
+    fun selectCategory(category: String) {
+        if (_uiState.value.selectedCategory != category) {
+            _uiState.update { it.copy(selectedCategory = category) }
+        }
+    }
+
     fun addSite(rawUrl: String) {
         if (_uiState.value.isAdding) return
         viewModelScope.launch {
@@ -73,6 +85,22 @@ class SiteManagerViewModel(
         }
     }
 
+    fun reloadAllSitesMetadata() {
+        if (_uiState.value.isRefreshingAll || _uiState.value.sites.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRefreshingAll = true) }
+            val summary = repository.refreshAllSitesMetadata()
+            _uiState.update { it.copy(isRefreshingAll = false) }
+            _events.emit(SiteManagerEvent.CacheChanged)
+            val msg = if (summary.failedCount > 0) {
+                "Refreshed ${summary.refreshedCount} site(s), ${summary.failedCount} failed"
+            } else {
+                "Refreshed ${summary.refreshedCount} site(s)"
+            }
+            _events.emit(SiteManagerEvent.ShowMessage(msg, isError = summary.refreshedCount == 0 && summary.failedCount > 0))
+        }
+    }
+
     fun renameSite(site: Site, newName: String) {
         viewModelScope.launch {
             repository.renameSite(site.id, newName).onSuccess {
@@ -84,6 +112,30 @@ class SiteManagerViewModel(
                         isError = true
                     )
                 )
+            }
+        }
+    }
+
+    fun editSiteDetails(
+        site: Site,
+        newName: String,
+        newUrl: String,
+        newCategory: String,
+        onError: (String) -> Unit,
+        onSuccess: () -> Unit
+    ) {
+        viewModelScope.launch {
+            repository.updateSiteDetails(
+                siteId = site.id,
+                newName = newName,
+                newUrl = newUrl,
+                newCategory = newCategory
+            ).onSuccess { updated ->
+                _events.emit(SiteManagerEvent.CacheChanged)
+                _events.emit(SiteManagerEvent.ShowMessage("Updated ${updated.name}"))
+                onSuccess()
+            }.onFailure { error ->
+                onError(error.message ?: "Could not update site.")
             }
         }
     }

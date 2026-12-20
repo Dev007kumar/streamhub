@@ -57,8 +57,10 @@ import com.example.webview.SiteWebViewTab
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
@@ -269,6 +271,26 @@ class MainActivity : AppCompatActivity() {
                         updateWebPipParams()
                     }
                 }
+
+                override fun onSiteIconReceived(siteId: Long, icon: android.graphics.Bitmap) {
+                    val copy = runCatching {
+                        icon.copy(icon.config ?: android.graphics.Bitmap.Config.ARGB_8888, false)
+                    }.getOrNull() ?: return
+                    lifecycleScope.launch {
+                        val bytes = withContext(Dispatchers.IO) {
+                            runCatching {
+                                java.io.ByteArrayOutputStream().use { out ->
+                                    copy.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, out)
+                                    out.toByteArray()
+                                }
+                            }.getOrNull()
+                        }
+                        copy.recycle()
+                        if (bytes != null && bytes.isNotEmpty()) {
+                            siteRepository.saveFaviconIfMissingOrBroken(siteId, bytes)
+                        }
+                    }
+                }
             }
         )
     }
@@ -405,7 +427,13 @@ class MainActivity : AppCompatActivity() {
                 fallbackBadge = itemBinding.tvRailInitial,
                 bytes = site.faviconBytes,
                 siteName = site.name,
-                url = site.url
+                url = site.url,
+                faviconUrl = site.faviconUrl,
+                onFaviconResolved = { resolvedUrl, resolvedBytes ->
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        siteRepository.saveFaviconIfMissingOrBroken(site.id, resolvedBytes, resolvedUrl)
+                    }
+                }
             )
 
             itemBinding.railItemRoot.setOnClickListener { selectSiteTab(site) }
@@ -431,7 +459,8 @@ class MainActivity : AppCompatActivity() {
                 bytes = site.faviconBytes,
                 siteName = site.name,
                 url = site.url,
-                sizeDp = 22
+                sizeDp = 22,
+                faviconUrl = site.faviconUrl
             )
         }
 
@@ -474,7 +503,13 @@ class MainActivity : AppCompatActivity() {
                 fallbackBadge = tabBinding.tvTabInitial,
                 bytes = site.faviconBytes,
                 siteName = site.name,
-                url = site.url
+                url = site.url,
+                faviconUrl = site.faviconUrl,
+                onFaviconResolved = { resolvedUrl, resolvedBytes ->
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        siteRepository.saveFaviconIfMissingOrBroken(site.id, resolvedBytes, resolvedUrl)
+                    }
+                }
             )
 
             tabBinding.tabRoot.setOnClickListener { selectSiteTab(site) }
@@ -602,22 +637,46 @@ class MainActivity : AppCompatActivity() {
         val dialogBinding = DialogRenameSiteBinding.inflate(layoutInflater)
         dialogBinding.etRename.setText(site.name)
         dialogBinding.etRename.setSelection(site.name.length)
+        dialogBinding.etEditUrl.setText(site.url)
+        dialogBinding.etEditCategory.setText(site.category)
+
+        val applyPreset: (String) -> Unit = { preset ->
+            dialogBinding.etEditCategory.setText(preset)
+            dialogBinding.etEditCategory.setSelection(preset.length)
+        }
+        dialogBinding.chipPresetVideo.setOnClickListener { applyPreset(getString(R.string.category_video)) }
+        dialogBinding.chipPresetMusic.setOnClickListener { applyPreset(getString(R.string.category_music)) }
+        dialogBinding.chipPresetNews.setOnClickListener { applyPreset(getString(R.string.category_news)) }
+        dialogBinding.chipPresetTools.setOnClickListener { applyPreset(getString(R.string.category_tools)) }
 
         val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.dialog_rename_title)
+            .setTitle(R.string.dialog_edit_site_title)
             .setView(dialogBinding.root)
             .setNegativeButton(R.string.action_cancel, null)
             .setPositiveButton(R.string.action_save, null)
             .create()
 
         dialog.setOnShowListener {
-            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val saveButton = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+            saveButton.setOnClickListener {
                 val newName = dialogBinding.etRename.text?.toString().orEmpty().trim()
+                val newUrl = dialogBinding.etEditUrl.text?.toString().orEmpty().trim()
+                val newCategory = dialogBinding.etEditCategory.text?.toString().orEmpty().trim()
                 if (newName.isEmpty()) {
                     dialogBinding.tilRename.error = getString(R.string.dialog_rename_empty_error)
-                } else {
-                    lifecycleScope.launch { siteRepository.renameSite(site.id, newName) }
-                    dialog.dismiss()
+                    return@setOnClickListener
+                }
+                saveButton.isEnabled = false
+                lifecycleScope.launch {
+                    siteRepository.updateSiteDetails(site.id, newName, newUrl, newCategory)
+                        .onSuccess { updated ->
+                            Snackbar.make(binding.root, getString(R.string.dialog_edit_saved, updated.name), Snackbar.LENGTH_SHORT).show()
+                            dialog.dismiss()
+                        }
+                        .onFailure { error ->
+                            saveButton.isEnabled = true
+                            dialogBinding.tilEditUrl.error = error.message
+                        }
                 }
             }
         }
@@ -630,6 +689,7 @@ class MainActivity : AppCompatActivity() {
         dialogBinding.switchBlockPopups.isChecked = site.settings.blockPopups
         dialogBinding.switchKeepScreenOn.isChecked = site.settings.keepScreenOn
         dialogBinding.switchUseNativePlayer.isChecked = site.settings.useNativePlayer
+        dialogBinding.switchBlockAds.isChecked = site.settings.blockAds
 
         MaterialAlertDialogBuilder(this)
             .setTitle("${site.name} · ${getString(R.string.settings_sheet_title)}")
@@ -640,7 +700,8 @@ class MainActivity : AppCompatActivity() {
                     desktopMode = dialogBinding.switchDesktopMode.isChecked,
                     blockPopups = dialogBinding.switchBlockPopups.isChecked,
                     keepScreenOn = dialogBinding.switchKeepScreenOn.isChecked,
-                    useNativePlayer = dialogBinding.switchUseNativePlayer.isChecked
+                    useNativePlayer = dialogBinding.switchUseNativePlayer.isChecked,
+                    blockAds = dialogBinding.switchBlockAds.isChecked
                 )
                 lifecycleScope.launch {
                     siteRepository.updateSiteSettings(site.id, updated)

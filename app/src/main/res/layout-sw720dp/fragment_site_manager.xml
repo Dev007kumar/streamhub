@@ -396,6 +396,13 @@
                         app:iconTint="@color/brand_indigo" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
+
+            <include
+                android:id="@+id/storageCard"
+                layout="@layout/layout_manager_storage_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/card_gap" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
@@ -439,6 +446,18 @@
             android:textSize="@dimen/text_caption" />
     </LinearLayout>
 
+    <include
+        android:id="@+id/filterBar"
+        layout="@layout/layout_manager_filter_bar"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/space_lg"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="@dimen/screen_padding_horizontal"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toEndOf="@id/paneGuideline"
+        app:layout_constraintTop_toBottomOf="@id/savedHeaderRow" />
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvManagedSites"
         android:layout_width="0dp"
@@ -451,7 +470,7 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toEndOf="@id/paneGuideline"
-        app:layout_constraintTop_toBottomOf="@id/savedHeaderRow" />
+        app:layout_constraintTop_toBottomOf="@id/filterBar" />
 
     <LinearLayout
         android:id="@+id/layoutManagerEmpty"
@@ -464,7 +483,7 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toEndOf="@id/paneGuideline"
-        app:layout_constraintTop_toBottomOf="@id/savedHeaderRow">
+        app:layout_constraintTop_toBottomOf="@id/filterBar">
 
         <ImageView
             android:layout_width="48dp"

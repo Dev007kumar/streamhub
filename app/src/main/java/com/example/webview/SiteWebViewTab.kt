@@ -48,6 +48,7 @@ class SiteWebViewTab(
         fun onHideCustomFullscreenView()
         fun onOpenInNativePlayer(mediaUrl: String, title: String, artworkUrl: String?)
         fun onVideoPlayingStateChanged(siteId: Long, isPlaying: Boolean)
+        fun onSiteIconReceived(siteId: Long, icon: Bitmap) {}
     }
 
     var site: Site = initialSite
@@ -173,6 +174,23 @@ class SiteWebViewTab(
                 view?.let { mediaDetector.injectInto(it) }
             }
 
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): android.webkit.WebResourceResponse? {
+                if (site.settings.blockAds && request != null && !request.isForMainFrame) {
+                    val reqUrl = request.url?.toString().orEmpty()
+                    if (reqUrl.isNotEmpty() && AdTrackerBlocker.shouldBlock(reqUrl, site.url)) {
+                        return android.webkit.WebResourceResponse(
+                            "text/plain",
+                            "utf-8",
+                            java.io.ByteArrayInputStream(ByteArray(0))
+                        )
+                    }
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
             override fun onReceivedError(
                 view: WebView?,
                 request: WebResourceRequest?,
@@ -205,9 +223,17 @@ class SiteWebViewTab(
                 handler: SslErrorHandler?,
                 error: SslError?
             ) {
+                // Never auto-proceed on SSL errors
                 handler?.cancel()
-                swipeRefreshLayout.isRefreshing = false
                 val failedUrl = error?.url ?: webView.url ?: site.url
+                val activeUrl = webView.url ?: site.url
+                val isMainPageError = isSameHost(failedUrl, activeUrl) || isSameHost(failedUrl, site.url)
+                if (!isMainPageError) {
+                    // Bad certificate on a third-party poster/CDN subresource: cancel it safely
+                    // without blanking the entire loaded page.
+                    return
+                }
+                swipeRefreshLayout.isRefreshing = false
                 lastFailedUrl = failedUrl
                 hasMainFrameError = true
                 val reasonRes = when (error?.primaryError) {
@@ -257,11 +283,27 @@ class SiteWebViewTab(
                 updateKeepScreenOn()
                 callbacks.onHideCustomFullscreenView()
             }
+
+            override fun onReceivedIcon(view: WebView?, icon: Bitmap?) {
+                super.onReceivedIcon(view, icon)
+                if (icon != null && !icon.isRecycled && icon.width > 0 && icon.height > 0) {
+                    callbacks.onSiteIconReceived(site.id, icon)
+                }
+            }
         }
 
         webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
             callbacks.onDownloadRequested(url, userAgent, contentDisposition, mimetype)
         }
+    }
+
+    private fun isSameHost(urlA: String?, urlB: String?): Boolean {
+        if (urlA.isNullOrBlank() || urlB.isNullOrBlank()) return false
+        return runCatching {
+            val hostA = java.net.URI(urlA).host?.lowercase()?.removePrefix("www.")
+            val hostB = java.net.URI(urlB).host?.lowercase()?.removePrefix("www.")
+            !hostA.isNullOrBlank() && hostA == hostB
+        }.getOrDefault(false)
     }
 
     private fun handleNavigation(targetUrl: String, isMainFrame: Boolean): Boolean {

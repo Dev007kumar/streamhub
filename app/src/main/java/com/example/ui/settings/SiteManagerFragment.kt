@@ -20,8 +20,14 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import android.text.format.Formatter
+import android.webkit.CookieManager
+import android.webkit.WebStorage
+import android.webkit.WebView
 import com.example.R
 import com.example.SiteHubApp
+import com.example.util.FaviconDecoder
+import com.google.android.material.chip.Chip
 import com.example.data.model.Site
 import com.example.data.model.SiteSettings
 import com.example.databinding.DialogRenameSiteBinding
@@ -163,11 +169,17 @@ class SiteManagerFragment : Fragment() {
     }
 
     private fun setupRecyclerView() {
+        val repository = (requireActivity().application as SiteHubApp).siteRepository
         siteAdapter = ManagedSiteAdapter(
             onStartDrag = { holder -> itemTouchHelper.startDrag(holder) },
             onReloadClick = { site -> viewModel.reloadSiteMetadata(site) },
             onMoreClick = { anchor, site -> showSiteOverflowMenu(anchor, site) },
-            onRowClick = { site -> showSiteSettingsDialog(site) }
+            onRowClick = { site -> showSiteSettingsDialog(site) },
+            onFaviconResolved = { site, resolvedUrl, bytes ->
+                lifecycleScope.launch(Dispatchers.IO) {
+                    repository.saveFaviconIfMissingOrBroken(site.id, bytes, resolvedUrl)
+                }
+            }
         )
 
         binding.rvManagedSites.apply {
@@ -260,6 +272,101 @@ class SiteManagerFragment : Fragment() {
         }
         binding.cardOpenMediaPlayer.setOnClickListener(openPlayer)
         binding.btnOpenNativePlayer.setOnClickListener(openPlayer)
+
+        // Search & bulk refresh bar
+        binding.filterBar.etSearchSites.doAfterTextChanged { text ->
+            viewModel.updateSearchQuery(text?.toString().orEmpty())
+        }
+        binding.filterBar.btnRefreshAll.setOnClickListener {
+            viewModel.reloadAllSitesMetadata()
+        }
+
+        // Storage, Privacy & Downloads card
+        binding.storageCard.btnClearFaviconCache.setOnClickListener {
+            FaviconDecoder.clearAllCache()
+            updateCacheSizeLabel()
+            showSnackbar(getString(R.string.storage_cache_cleared))
+        }
+        binding.storageCard.btnClearWebViewData.setOnClickListener {
+            showClearWebViewDataConfirmation()
+        }
+        binding.storageCard.btnOpenDownloads.setOnClickListener {
+            startActivity(com.example.ui.downloads.DownloadsActivity.createIntent(requireContext()))
+        }
+        updateCacheSizeLabel()
+    }
+
+    private fun updateCacheSizeLabel() {
+        if (_binding == null) return
+        val app = requireActivity().application as SiteHubApp
+        val bytes = app.faviconCache.diskSizeBytes()
+        binding.storageCard.tvFaviconCacheSize.text = if (bytes <= 0L) {
+            getString(R.string.storage_cache_size_zero)
+        } else {
+            getString(
+                R.string.storage_cache_size,
+                Formatter.formatShortFileSize(requireContext(), bytes)
+            )
+        }
+    }
+
+    private fun showClearWebViewDataConfirmation() {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.storage_clear_cookies_title)
+            .setMessage(R.string.storage_clear_cookies_message)
+            .setNegativeButton(R.string.action_cancel, null)
+            .setPositiveButton(R.string.storage_clear_cookies_confirm) { _, _ ->
+                runCatching {
+                    val cookieManager = CookieManager.getInstance()
+                    cookieManager.removeAllCookies(null)
+                    cookieManager.flush()
+                    WebStorage.getInstance().deleteAllData()
+                    WebView(requireContext()).apply {
+                        clearCache(true)
+                        destroy()
+                    }
+                }
+                FaviconDecoder.clearAllCache()
+                updateCacheSizeLabel()
+                showSnackbar(getString(R.string.storage_cookies_cleared))
+            }
+            .show()
+    }
+
+    private var renderedCategoriesKey: String = ""
+
+    private fun renderCategoryChips(categories: List<String>, selectedCategory: String) {
+        val key = "${categories.joinToString("|")}|$selectedCategory"
+        if (key == renderedCategoriesKey) return
+        renderedCategoriesKey = key
+
+        val group = binding.filterBar.chipGroupCategories
+        group.setOnCheckedStateChangeListener(null)
+        group.removeAllViews()
+
+        val allChips = listOf("" to getString(R.string.manager_filter_all)) +
+            categories.map { it to it }
+
+        allChips.forEach { (value, label) ->
+            val chip = Chip(requireContext()).apply {
+                id = View.generateViewId()
+                text = label
+                isCheckable = true
+                isChecked = value.equals(selectedCategory, ignoreCase = true)
+                tag = value
+            }
+            group.addView(chip)
+        }
+
+        group.setOnCheckedStateChangeListener { chipGroup, checkedIds ->
+            val checkedId = checkedIds.firstOrNull()
+            val selected = if (checkedId != null) {
+                chipGroup.findViewById<Chip>(checkedId)?.tag as? String ?: ""
+            } else {
+                ""
+            }
+            viewModel.selectCategory(selected)
+        }
     }
 
     private fun submitUrl() {
@@ -285,22 +392,34 @@ class SiteManagerFragment : Fragment() {
                         binding.btnExportJson.isEnabled = !state.isTransferringJson && state.sites.isNotEmpty()
                         binding.btnImportJson.isEnabled = !state.isTransferringJson
 
-                        val isEmpty = state.sites.isEmpty()
+                        val filtered = state.filteredSites
+                        val isEmpty = filtered.isEmpty()
                         binding.layoutManagerEmpty.isVisible = isEmpty
                         binding.rvManagedSites.isVisible = !isEmpty
-                        binding.tvSavedSectionTitle.text = if (isEmpty) {
+                        binding.filterBar.btnRefreshAll.isEnabled = !state.isRefreshingAll && state.sites.isNotEmpty()
+                        binding.filterBar.btnRefreshAll.alpha = if (state.isRefreshingAll) 0f else 1f
+                        binding.filterBar.progressRefreshAll.isVisible = state.isRefreshingAll
+                        binding.tvSavedSectionTitle.text = if (state.sites.isEmpty()) {
                             getString(R.string.manager_saved_sites_section)
+                        } else if (state.isFiltered) {
+                            "${getString(R.string.manager_saved_sites_section)} (${filtered.size}/${state.sites.size})"
                         } else {
                             "${getString(R.string.manager_saved_sites_section)} (${state.sites.size})"
                         }
 
-                        siteAdapter.submitSites(state.sites, state.reloadingSiteIds)
+                        renderCategoryChips(state.availableCategories, state.selectedCategory)
+                        siteAdapter.submitSites(
+                            newSites = filtered,
+                            newReloadingIds = state.reloadingSiteIds,
+                            allowDrag = !state.isFiltered
+                        )
                     }
                 }
                 launch {
                     viewModel.events.collect { event ->
                         when (event) {
                             is SiteManagerEvent.ClearUrlInput -> binding.etUrl.text?.clear()
+                            is SiteManagerEvent.CacheChanged -> updateCacheSizeLabel()
                             is SiteManagerEvent.ShowMessage -> showSnackbar(event.message, event.isError)
                         }
                     }
@@ -350,23 +469,52 @@ class SiteManagerFragment : Fragment() {
         val dialogBinding = DialogRenameSiteBinding.inflate(layoutInflater)
         dialogBinding.etRename.setText(site.name)
         dialogBinding.etRename.setSelection(site.name.length)
+        dialogBinding.etEditUrl.setText(site.url)
+        dialogBinding.etEditCategory.setText(site.category)
+
+        val applyPreset: (String) -> Unit = { preset ->
+            dialogBinding.etEditCategory.setText(preset)
+            dialogBinding.etEditCategory.setSelection(preset.length)
+        }
+        dialogBinding.chipPresetVideo.setOnClickListener { applyPreset(getString(R.string.category_video)) }
+        dialogBinding.chipPresetMusic.setOnClickListener { applyPreset(getString(R.string.category_music)) }
+        dialogBinding.chipPresetNews.setOnClickListener { applyPreset(getString(R.string.category_news)) }
+        dialogBinding.chipPresetTools.setOnClickListener { applyPreset(getString(R.string.category_tools)) }
+
+        dialogBinding.etRename.doAfterTextChanged { dialogBinding.tilRename.error = null }
+        dialogBinding.etEditUrl.doAfterTextChanged { dialogBinding.tilEditUrl.error = null }
 
         val dialog = MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.dialog_rename_title)
+            .setTitle(R.string.dialog_edit_site_title)
             .setView(dialogBinding.root)
             .setNegativeButton(R.string.action_cancel, null)
             .setPositiveButton(R.string.action_save, null)
             .create()
 
         dialog.setOnShowListener {
-            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val saveButton = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+            saveButton.setOnClickListener {
                 val newName = dialogBinding.etRename.text?.toString().orEmpty().trim()
+                val newUrl = dialogBinding.etEditUrl.text?.toString().orEmpty().trim()
+                val newCategory = dialogBinding.etEditCategory.text?.toString().orEmpty().trim()
                 if (newName.isEmpty()) {
                     dialogBinding.tilRename.error = getString(R.string.dialog_rename_empty_error)
-                } else {
-                    viewModel.renameSite(site, newName)
-                    dialog.dismiss()
+                    return@setOnClickListener
                 }
+                saveButton.isEnabled = false
+                viewModel.editSiteDetails(
+                    site = site,
+                    newName = newName,
+                    newUrl = newUrl,
+                    newCategory = newCategory,
+                    onError = { message ->
+                        saveButton.isEnabled = true
+                        dialogBinding.tilEditUrl.error = message
+                    },
+                    onSuccess = {
+                        dialog.dismiss()
+                    }
+                )
             }
         }
         dialog.show()
@@ -378,6 +526,7 @@ class SiteManagerFragment : Fragment() {
         dialogBinding.switchBlockPopups.isChecked = site.settings.blockPopups
         dialogBinding.switchKeepScreenOn.isChecked = site.settings.keepScreenOn
         dialogBinding.switchUseNativePlayer.isChecked = site.settings.useNativePlayer
+        dialogBinding.switchBlockAds.isChecked = site.settings.blockAds
 
         MaterialAlertDialogBuilder(requireContext())
             .setTitle("${site.name} · ${getString(R.string.settings_sheet_title)}")
@@ -388,7 +537,8 @@ class SiteManagerFragment : Fragment() {
                     desktopMode = dialogBinding.switchDesktopMode.isChecked,
                     blockPopups = dialogBinding.switchBlockPopups.isChecked,
                     keepScreenOn = dialogBinding.switchKeepScreenOn.isChecked,
-                    useNativePlayer = dialogBinding.switchUseNativePlayer.isChecked
+                    useNativePlayer = dialogBinding.switchUseNativePlayer.isChecked,
+                    blockAds = dialogBinding.switchBlockAds.isChecked
                 )
                 viewModel.updateSiteSettings(site, updated)
             }

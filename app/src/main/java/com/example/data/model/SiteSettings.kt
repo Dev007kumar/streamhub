@@ -7,5 +7,6 @@ data class SiteSettings(
     val desktopMode: Boolean = false,
     val blockPopups: Boolean = true,
     val keepScreenOn: Boolean = false,
-    val useNativePlayer: Boolean = false
+    val useNativePlayer: Boolean = false,
+    val blockAds: Boolean = true
 )

@@ -32,6 +32,10 @@ data class SiteEntity(
     val keepScreenOn: Boolean = false,
     @ColumnInfo(name = "use_native_player")
     val useNativePlayer: Boolean = false,
+    @ColumnInfo(name = "block_ads")
+    val blockAds: Boolean = true,
+    @ColumnInfo(name = "category")
+    val category: String = "",
     @ColumnInfo(name = "created_at")
     val createdAt: Long = System.currentTimeMillis(),
     @ColumnInfo(name = "updated_at")
@@ -45,11 +49,13 @@ data class SiteEntity(
         faviconBytes = faviconBytes,
         order = sortOrder,
         isDefault = isDefault,
+        category = category,
         settings = SiteSettings(
             desktopMode = desktopMode,
             blockPopups = blockPopups,
             keepScreenOn = keepScreenOn,
-            useNativePlayer = useNativePlayer
+            useNativePlayer = useNativePlayer,
+            blockAds = blockAds
         ),
         createdAt = createdAt,
         updatedAt = updatedAt
@@ -69,6 +75,8 @@ data class SiteEntity(
             blockPopups == other.blockPopups &&
             keepScreenOn == other.keepScreenOn &&
             useNativePlayer == other.useNativePlayer &&
+            blockAds == other.blockAds &&
+            category == other.category &&
             createdAt == other.createdAt &&
             updatedAt == other.updatedAt
     }
@@ -85,6 +93,8 @@ data class SiteEntity(
         result = 31 * result + blockPopups.hashCode()
         result = 31 * result + keepScreenOn.hashCode()
         result = 31 * result + useNativePlayer.hashCode()
+        result = 31 * result + blockAds.hashCode()
+        result = 31 * result + category.hashCode()
         result = 31 * result + createdAt.hashCode()
         result = 31 * result + updatedAt.hashCode()
         return result
@@ -103,6 +113,8 @@ data class SiteEntity(
             blockPopups = site.settings.blockPopups,
             keepScreenOn = site.settings.keepScreenOn,
             useNativePlayer = site.settings.useNativePlayer,
+            blockAds = site.settings.blockAds,
+            category = site.category,
             createdAt = site.createdAt,
             updatedAt = site.updatedAt
         )

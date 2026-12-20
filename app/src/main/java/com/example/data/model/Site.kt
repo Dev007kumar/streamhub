@@ -11,6 +11,7 @@ data class Site(
     val faviconBytes: ByteArray? = null,
     val order: Int = 0,
     val isDefault: Boolean = false,
+    val category: String = "",
     val settings: SiteSettings = SiteSettings(),
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
@@ -25,6 +26,7 @@ data class Site(
             faviconBytes.contentEquals(other.faviconBytes) &&
             order == other.order &&
             isDefault == other.isDefault &&
+            category == other.category &&
             settings == other.settings &&
             createdAt == other.createdAt &&
             updatedAt == other.updatedAt
@@ -38,6 +40,7 @@ data class Site(
         result = 31 * result + (faviconBytes?.contentHashCode() ?: 0)
         result = 31 * result + order
         result = 31 * result + isDefault.hashCode()
+        result = 31 * result + category.hashCode()
         result = 31 * result + settings.hashCode()
         result = 31 * result + createdAt.hashCode()
         result = 31 * result + updatedAt.hashCode()

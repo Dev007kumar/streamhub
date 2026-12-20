@@ -65,10 +65,36 @@ interface SiteDao {
     @Query(
         """
         UPDATE sites
+        SET url = :url,
+            name = :name,
+            category = :category,
+            favicon_url = :faviconUrl,
+            favicon_bytes = :faviconBytes,
+            updated_at = :updatedAt
+        WHERE id = :id
+        """
+    )
+    suspend fun updateSiteDetails(
+        id: Long,
+        url: String,
+        name: String,
+        category: String,
+        faviconUrl: String?,
+        faviconBytes: ByteArray?,
+        updatedAt: Long
+    )
+
+    @Query("UPDATE sites SET category = :category, updated_at = :updatedAt WHERE id = :id")
+    suspend fun updateCategory(id: Long, category: String, updatedAt: Long)
+
+    @Query(
+        """
+        UPDATE sites
         SET desktop_mode = :desktopMode,
             block_popups = :blockPopups,
             keep_screen_on = :keepScreenOn,
             use_native_player = :useNativePlayer,
+            block_ads = :blockAds,
             updated_at = :updatedAt
         WHERE id = :id
         """
@@ -79,6 +105,7 @@ interface SiteDao {
         blockPopups: Boolean,
         keepScreenOn: Boolean,
         useNativePlayer: Boolean,
+        blockAds: Boolean,
         updatedAt: Long
     )
 
