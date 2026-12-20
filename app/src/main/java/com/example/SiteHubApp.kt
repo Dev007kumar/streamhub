@@ -4,8 +4,11 @@ import android.app.Application
 import androidx.appcompat.app.AppCompatDelegate
 import com.example.data.local.AppPreferences
 import com.example.data.local.SiteDatabase
+import com.example.data.network.CloudflareDohProxy
+import com.example.data.network.CloudflareDohResolver
 import com.example.data.network.SiteMetadataFetcher
 import com.example.data.repository.SiteRepository
+import com.example.webview.FilterListRepository
 import com.google.android.material.color.DynamicColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,8 +22,17 @@ class SiteHubApp : Application() {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    val cloudflareDohResolver: CloudflareDohResolver by lazy {
+        CloudflareDohResolver(enabled = true)
+    }
+
+    val cloudflareDohProxy: CloudflareDohProxy by lazy {
+        CloudflareDohProxy(cloudflareDohResolver)
+    }
+
     val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .dns(cloudflareDohResolver)
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(12, TimeUnit.SECONDS)
             .writeTimeout(10, TimeUnit.SECONDS)
@@ -31,6 +43,9 @@ class SiteHubApp : Application() {
 
     val database: SiteDatabase by lazy { SiteDatabase.getInstance(this) }
     val preferences: AppPreferences by lazy { AppPreferences(this) }
+    val filterListRepository: FilterListRepository by lazy {
+        FilterListRepository(this, okHttpClient)
+    }
     val faviconCache: com.example.util.FaviconCache by lazy {
         com.example.util.FaviconCache.create(this)
     }
@@ -61,11 +76,18 @@ class SiteHubApp : Application() {
             DynamicColors.applyToActivitiesIfAvailable(this)
         }
 
+        val dohEnabled = runCatching {
+            runBlocking { preferences.getCloudflareDohEnabledBlocking() }
+        }.getOrDefault(true)
+        cloudflareDohProxy.applyToWebView(dohEnabled)
+
         com.example.util.FaviconDecoder.configure(okHttpClient, faviconCache)
 
         appScope.launch {
+            filterListRepository.loadCachedLists()
             siteRepository.ensureDefaultSitesSeeded()
             siteRepository.hydrateMissingMetadata()
+            filterListRepository.refreshIfStale()
         }
     }
 }

@@ -62,6 +62,20 @@ object AdTrackerBlocker {
         "zergnet.com",
         "histats.com",
         "acscdn.com",
+        "onclkds.com",
+        "onclickalgo.com",
+        "onclickmax.com",
+        "onclickperformance.com",
+        "tsyndicate.com",
+        "realsrv.com",
+        "magsrv.com",
+        "adspyglass.com",
+        "clksite.com",
+        "go2cloud.org",
+        "alwingulla.com",
+        "dolohen.com",
+        "effectivegatecpm.com",
+        "rtmark.net",
         // Analytics & tracking pixels
         "scorecardresearch.com",
         "quantserve.com",
@@ -85,12 +99,46 @@ object AdTrackerBlocker {
         "/ads/ga-audiences",
         "/gtag/js",
         "/fbevents.js",
-        "/popunder"
+        "/popunder",
+        "/pop-under",
+        "/clickadu",
+        "/exoclick"
     )
 
+    @Volatile
+    private var dynamicBlockedDomains: Set<String> = emptySet()
+
+    @Volatile
+    private var dynamicAllowedDomains: Set<String> = emptySet()
+
+    private val blockedCounter = java.util.concurrent.atomic.AtomicLong(0L)
+    private val _blockedCountFlow = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    val blockedCountFlow: kotlinx.coroutines.flow.StateFlow<Long> = _blockedCountFlow
+
+    fun builtInRuleCount(): Int = BLOCKED_SUFFIXES.size
+
+    fun totalRuleCount(): Int = BLOCKED_SUFFIXES.size + dynamicBlockedDomains.size
+
+    fun blockedCount(): Long = blockedCounter.get()
+
+    fun resetBlockedCount() {
+        blockedCounter.set(0L)
+        _blockedCountFlow.value = 0L
+    }
+
+    fun recordBlocked() {
+        _blockedCountFlow.value = blockedCounter.incrementAndGet()
+    }
+
+    fun updateDynamicRules(blocked: Set<String>, allowed: Set<String>) {
+        dynamicBlockedDomains = blocked
+        dynamicAllowedDomains = allowed
+    }
+
     /**
-     * Returns true if [requestUrl] matches a known third-party ad or tracker domain/path.
-     * First-party requests sharing the same registrable host as [pageUrl] are never blocked.
+     * Returns true if [requestUrl] matches a known third-party ad, tracker, or badware rule
+     * (either built-in or from synced uBlock-style filter lists). First-party requests sharing
+     * the same host as [pageUrl] and allowlisted domains (`@@||...`) are never blocked.
      */
     fun shouldBlock(requestUrl: String, pageUrl: String? = null): Boolean {
         val reqUri = runCatching { URI(requestUrl) }.getOrNull() ?: return false
@@ -112,10 +160,17 @@ object AdTrackerBlocker {
     }
 
     internal fun isBlockedHost(rawHost: String): Boolean {
-        val host = rawHost.lowercase().trimEnd('.')
+        val host = rawHost.lowercase().trimEnd('.').removePrefix("www.")
+        if (matchesDomainSet(host, dynamicAllowedDomains)) return false
+        return matchesDomainSet(host, BLOCKED_SUFFIXES) ||
+            matchesDomainSet(host, dynamicBlockedDomains)
+    }
+
+    private fun matchesDomainSet(host: String, domainSet: Set<String>): Boolean {
+        if (domainSet.isEmpty()) return false
         var candidate = host
         while (candidate.contains('.')) {
-            if (BLOCKED_SUFFIXES.contains(candidate)) return true
+            if (domainSet.contains(candidate)) return true
             candidate = candidate.substringAfter('.')
         }
         return false

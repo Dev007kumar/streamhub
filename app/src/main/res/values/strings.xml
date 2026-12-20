@@ -124,6 +124,8 @@
     <string name="webview_ssl_untrusted">untrusted certificate authority</string>
     <string name="webview_ssl_invalid">invalid certificate</string>
     <string name="webview_external_link_error">No app available to open this link.</string>
+    <string name="webview_external_redirect_blocked">Blocked redirect to %1$s</string>
+    <string name="webview_open_external_action">Open</string>
     <string name="webview_download_started">Downloading %1$s</string>
     <string name="webview_download_failed">Download failed: %1$s</string>
     <string name="webview_no_sites_title">No sites configured</string>
@@ -243,4 +245,19 @@
     <string name="downloads_cd_back">Close downloads</string>
     <string name="downloads_cd_refresh">Refresh downloads</string>
     <string name="downloads_cd_remove">Remove %1$s</string>
+
+    <string name="shield_section_title">Shield &amp; Cloudflare DNS</string>
+    <string name="shield_dns_title">Cloudflare DNS (1.1.1.1)</string>
+    <string name="shield_dns_active">Encrypted DoH active for SiteHub</string>
+    <string name="shield_dns_off">Using device system DNS</string>
+    <string name="shield_dns_fallback">Using DoH for app requests • tap Private DNS for system-wide</string>
+    <string name="shield_dns_enabled_toast">Cloudflare 1.1.1.1 DNS enabled</string>
+    <string name="shield_dns_disabled_toast">Cloudflare DNS disabled (using system DNS)</string>
+    <string name="shield_private_dns_btn">Private DNS</string>
+    <string name="shield_private_dns_copied">Copied %1$s — paste in Android Private DNS settings</string>
+    <string name="shield_filters_title">uBlock-style Ad Shield</string>
+    <string name="shield_filters_stats">%1$s rules • %2$s blocked</string>
+    <string name="shield_filters_update">Update lists</string>
+    <string name="shield_filters_updated">Updated %1$s ad &amp; badware rules</string>
+    <string name="shield_filters_failed">Could not update filter lists</string>
 </resources>

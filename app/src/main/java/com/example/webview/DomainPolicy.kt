@@ -14,6 +14,13 @@ object DomainPolicy {
         IGNORE_UNSUPPORTED
     }
 
+    enum class ExternalNavigationAction {
+        ALLOW_IN_WEBVIEW,
+        OPEN_EXTERNAL_IMMEDIATELY,
+        CONFIRM_EXTERNAL,
+        BLOCK_SILENTLY
+    }
+
     // Common embedded video, audio, CDN, and SSO/auth domains that streaming & media apps rely on
     private val EMBEDDED_PLAYER_DOMAINS = setOf(
         // Video players & embeds
@@ -49,11 +56,48 @@ object DomainPolicy {
         "vidsrc.xyz",
         "vidsrc.cc",
         "vidsrc.in",
+        "vidsrc.pm",
+        "vidsrc.pro",
+        "vidsrc.dev",
+        "vidsrc.net",
+        "vidsrc.icu",
+        "vidsrc.vip",
+        "vidsrc.nl",
+        "vidlink.pro",
+        "vidfast.pro",
+        "vidjoy.pro",
+        "videasy.net",
+        "vidbinge.com",
+        "vidzee.wtf",
+        "autoembed.co",
+        "autoembed.cc",
+        "2embed.cc",
+        "2embed.skin",
+        "multiembed.mov",
+        "superembed.stream",
+        "smashystream.com",
+        "moviesapi.club",
+        "rivestream.live",
+        "111movies.com",
+        "pstream.org",
+        "xprime.tv",
+        "vsembed.ru",
         "embed.su",
         "mixdrop.co",
         "mixdrop.to",
         "streamwish.to",
+        "streamwish.com",
         "wishembed.pro",
+        "voe.sx",
+        "vidmoly.to",
+        "vidmoly.me",
+        "dropload.io",
+        "supervideo.tv",
+        "supervideo.cc",
+        "hglink.to",
+        "lulustream.com",
+        "luluvdo.com",
+        "pixeldrain.com",
         "mp4upload.com",
         "ok.ru",
         "vk.com",
@@ -121,6 +165,48 @@ object DomainPolicy {
         }
 
         return NavigationDecision.OPEN_EXTERNAL_BROWSER
+    }
+
+    fun classifyExternalAction(
+        siteHomeUrl: String,
+        targetUrl: String,
+        isMainFrame: Boolean,
+        hasGesture: Boolean,
+        isRedirect: Boolean,
+        blockAds: Boolean,
+        blockPopups: Boolean,
+        isBlockedAdOrTracker: Boolean
+    ): ExternalNavigationAction {
+        return when (decide(siteHomeUrl, targetUrl, isMainFrame)) {
+            NavigationDecision.ALLOW_IN_WEBVIEW -> ExternalNavigationAction.ALLOW_IN_WEBVIEW
+            NavigationDecision.IGNORE_UNSUPPORTED -> ExternalNavigationAction.BLOCK_SILENTLY
+            NavigationDecision.OPEN_EXTERNAL_BROWSER -> {
+                val scheme = Regex("""^([a-zA-Z][a-zA-Z0-9+.-]*):""")
+                    .find(targetUrl.trim())
+                    ?.groupValues?.get(1)
+                    ?.lowercase()
+                if (scheme != "http" && scheme != "https") {
+                    return if (hasGesture) {
+                        ExternalNavigationAction.OPEN_EXTERNAL_IMMEDIATELY
+                    } else {
+                        ExternalNavigationAction.BLOCK_SILENTLY
+                    }
+                }
+                if (blockAds && isBlockedAdOrTracker) {
+                    return ExternalNavigationAction.BLOCK_SILENTLY
+                }
+                val targetHost = extractHost(targetUrl)
+                val isRawIp = targetHost != null && SslErrorPolicy.isIpAddress(targetHost)
+                if (blockPopups && (isRawIp || !hasGesture || isRedirect)) {
+                    return ExternalNavigationAction.BLOCK_SILENTLY
+                }
+                if (blockPopups) {
+                    ExternalNavigationAction.CONFIRM_EXTERNAL
+                } else {
+                    ExternalNavigationAction.OPEN_EXTERNAL_IMMEDIATELY
+                }
+            }
+        }
     }
 
     private fun extractHost(url: String): String? {

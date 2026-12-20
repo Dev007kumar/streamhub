@@ -23,6 +23,7 @@ class AppPreferences(private val context: Context) {
     private val keyLastOpenedSiteId = longPreferencesKey("last_opened_site_id")
     private val keyThemeMode = intPreferencesKey("theme_mode")
     private val keyDynamicColors = booleanPreferencesKey("dynamic_colors_enabled")
+    private val keyCloudflareDoh = booleanPreferencesKey("cloudflare_doh_enabled")
 
     val lastOpenedSiteId: Flow<Long?> = context.siteHubDataStore.data.map { prefs ->
         prefs[keyLastOpenedSiteId]
@@ -36,9 +37,15 @@ class AppPreferences(private val context: Context) {
         prefs[keyDynamicColors] ?: false
     }
 
+    val cloudflareDohEnabled: Flow<Boolean> = context.siteHubDataStore.data.map { prefs ->
+        prefs[keyCloudflareDoh] ?: true
+    }
+
     suspend fun getThemeModeBlocking(): Int = themeMode.first()
 
     suspend fun getDynamicColorsBlocking(): Boolean = dynamicColorsEnabled.first()
+
+    suspend fun getCloudflareDohEnabledBlocking(): Boolean = cloudflareDohEnabled.first()
 
     suspend fun hasSeededDefaults(): Boolean {
         return context.siteHubDataStore.data.first()[keyDefaultsSeeded] ?: false
@@ -65,6 +72,12 @@ class AppPreferences(private val context: Context) {
     suspend fun setDynamicColorsEnabled(enabled: Boolean) {
         context.siteHubDataStore.edit { prefs ->
             prefs[keyDynamicColors] = enabled
+        }
+    }
+
+    suspend fun setCloudflareDohEnabled(enabled: Boolean) {
+        context.siteHubDataStore.edit { prefs ->
+            prefs[keyCloudflareDoh] = enabled
         }
     }
 }

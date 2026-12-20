@@ -23,6 +23,7 @@ import com.example.R
 import com.example.data.model.Site
 import com.example.databinding.LayoutWebviewErrorBinding
 import com.example.player.NativePlayerBridge
+import com.example.util.UrlUtils
 
 /**
  * Encapsulates a single persistent WebView tab with SwipeRefreshLayout, SSL/offline error screen,
@@ -38,6 +39,7 @@ class SiteWebViewTab(
     interface Callbacks {
         fun onProgressChanged(siteId: Long, progress: Int)
         fun onOpenExternalUrl(url: String)
+        fun onConfirmExternalUrl(url: String, host: String) {}
         fun onDownloadRequested(
             url: String,
             userAgent: String?,
@@ -144,7 +146,12 @@ class SiteWebViewTab(
                 request: WebResourceRequest?
             ): Boolean {
                 val targetUrl = request?.url?.toString() ?: return false
-                val blocked = handleNavigation(targetUrl, request.isForMainFrame)
+                val blocked = handleNavigation(
+                    targetUrl = targetUrl,
+                    isMainFrame = request.isForMainFrame,
+                    hasGesture = request.hasGesture(),
+                    isRedirect = request.isRedirect
+                )
                 if (!blocked && request.isForMainFrame) {
                     pendingMainFrameUrl = targetUrl
                 }
@@ -175,12 +182,18 @@ class SiteWebViewTab(
                 progress = 100
                 callbacks.onProgressChanged(site.id, 100)
                 CookieManager.getInstance().flush()
-                view?.let { mediaDetector.injectInto(it) }
+                view?.let {
+                    mediaDetector.injectInto(it)
+                    CosmeticShieldScript.injectInto(it, site.settings.blockAds, site.settings.blockPopups)
+                }
             }
 
             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
-                view?.let { mediaDetector.injectInto(it) }
+                view?.let {
+                    mediaDetector.injectInto(it)
+                    CosmeticShieldScript.injectInto(it, site.settings.blockAds, site.settings.blockPopups)
+                }
             }
 
             override fun shouldInterceptRequest(
@@ -190,6 +203,7 @@ class SiteWebViewTab(
                 if (site.settings.blockAds && request != null && !request.isForMainFrame) {
                     val reqUrl = request.url?.toString().orEmpty()
                     if (reqUrl.isNotEmpty() && AdTrackerBlocker.shouldBlock(reqUrl, site.url)) {
+                        AdTrackerBlocker.recordBlocked()
                         return android.webkit.WebResourceResponse(
                             "text/plain",
                             "utf-8",
@@ -318,14 +332,38 @@ class SiteWebViewTab(
         }
     }
 
-    private fun handleNavigation(targetUrl: String, isMainFrame: Boolean): Boolean {
-        return when (DomainPolicy.decide(site.url, targetUrl, isMainFrame)) {
-            DomainPolicy.NavigationDecision.ALLOW_IN_WEBVIEW -> false
-            DomainPolicy.NavigationDecision.OPEN_EXTERNAL_BROWSER -> {
+    private fun handleNavigation(
+        targetUrl: String,
+        isMainFrame: Boolean,
+        hasGesture: Boolean,
+        isRedirect: Boolean
+    ): Boolean {
+        val isBlockedAd = isMainFrame && AdTrackerBlocker.shouldBlock(targetUrl, site.url)
+        return when (
+            DomainPolicy.classifyExternalAction(
+                siteHomeUrl = site.url,
+                targetUrl = targetUrl,
+                isMainFrame = isMainFrame,
+                hasGesture = hasGesture,
+                isRedirect = isRedirect,
+                blockAds = site.settings.blockAds,
+                blockPopups = site.settings.blockPopups,
+                isBlockedAdOrTracker = isBlockedAd
+            )
+        ) {
+            DomainPolicy.ExternalNavigationAction.ALLOW_IN_WEBVIEW -> false
+            DomainPolicy.ExternalNavigationAction.OPEN_EXTERNAL_IMMEDIATELY -> {
                 callbacks.onOpenExternalUrl(targetUrl)
                 true
             }
-            DomainPolicy.NavigationDecision.IGNORE_UNSUPPORTED -> true
+            DomainPolicy.ExternalNavigationAction.CONFIRM_EXTERNAL -> {
+                callbacks.onConfirmExternalUrl(targetUrl, UrlUtils.displayHost(targetUrl))
+                true
+            }
+            DomainPolicy.ExternalNavigationAction.BLOCK_SILENTLY -> {
+                if (isBlockedAd) AdTrackerBlocker.recordBlocked()
+                true
+            }
         }
     }
 

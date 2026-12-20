@@ -97,6 +97,7 @@ dependencies {
   implementation(libs.androidx.navigation.ui.ktx)
   implementation(libs.androidx.swiperefreshlayout)
   implementation(libs.androidx.core.splashscreen)
+  implementation(libs.androidx.webkit)
   // Media3 (ExoPlayer, HLS, DASH, UI, Session, OkHttp DataSource, FFmpeg decoder)
   implementation(libs.androidx.media3.exoplayer)
   implementation(libs.androidx.media3.exoplayer.hls)

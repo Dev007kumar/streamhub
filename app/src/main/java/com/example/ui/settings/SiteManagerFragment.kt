@@ -115,6 +115,7 @@ class SiteManagerFragment : Fragment() {
         setupRecyclerView()
         setupInputsAndActions()
         setupAppearanceControls()
+        setupShieldAndDnsControls()
         observeViewModel()
 
         arguments?.getString(ARG_PENDING_SHARED_URL)?.let { sharedUrl ->
@@ -294,6 +295,105 @@ class SiteManagerFragment : Fragment() {
             startActivity(com.example.ui.downloads.DownloadsActivity.createIntent(requireContext()))
         }
         updateCacheSizeLabel()
+    }
+
+    private fun setupShieldAndDnsControls() {
+        val app = requireActivity().application as SiteHubApp
+        val preferences = app.preferences
+        val dohProxy = app.cloudflareDohProxy
+        val filterRepo = app.filterListRepository
+        var initializingDoh = true
+
+        binding.storageCard.tvShieldStats.text = getString(
+            R.string.shield_filters_stats,
+            com.example.webview.AdTrackerBlocker.totalRuleCount().toString(),
+            com.example.webview.AdTrackerBlocker.blockedCount().toString()
+        )
+
+        fun updateDohLabel(enabled: Boolean) {
+            if (_binding == null) return
+            binding.storageCard.tvDohStatus.text = when {
+                !enabled -> getString(R.string.shield_dns_off)
+                dohProxy.isProxyOverrideSupported() -> getString(R.string.shield_dns_active)
+                else -> getString(R.string.shield_dns_fallback)
+            }
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            val savedDoh = preferences.getCloudflareDohEnabledBlocking()
+            if (_binding == null) return@launch
+            binding.storageCard.switchCloudflareDoh.isChecked = savedDoh
+            updateDohLabel(savedDoh)
+            initializingDoh = false
+        }
+
+        binding.storageCard.switchCloudflareDoh.setOnCheckedChangeListener { _, isChecked ->
+            if (initializingDoh) return@setOnCheckedChangeListener
+            viewLifecycleOwner.lifecycleScope.launch {
+                preferences.setCloudflareDohEnabled(isChecked)
+                dohProxy.applyToWebView(isChecked) {
+                    view?.post { updateDohLabel(isChecked) }
+                }
+                showSnackbar(
+                    getString(
+                        if (isChecked) R.string.shield_dns_enabled_toast
+                        else R.string.shield_dns_disabled_toast
+                    )
+                )
+            }
+        }
+
+        binding.storageCard.btnUpdateFilters.setOnClickListener {
+            viewLifecycleOwner.lifecycleScope.launch {
+                val result = filterRepo.updateFilterLists()
+                result.onSuccess { total ->
+                    showSnackbar(getString(R.string.shield_filters_updated, total.toString()))
+                }.onFailure {
+                    showSnackbar(getString(R.string.shield_filters_failed), isError = true)
+                }
+            }
+        }
+
+        binding.storageCard.btnSystemPrivateDns.setOnClickListener {
+            val host = com.example.data.network.CloudflareDohResolver.PRIVATE_DNS_HOSTNAME
+            val clipboard = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Cloudflare Private DNS", host))
+            showSnackbar(getString(R.string.shield_private_dns_copied, host))
+            val intent = android.content.Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)
+            runCatching { startActivity(intent) }
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    filterRepo.status.collect { status ->
+                        if (_binding == null) return@collect
+                        val rules = status.ruleCount.takeIf { it > 0 }
+                            ?: com.example.webview.AdTrackerBlocker.totalRuleCount()
+                        val blocked = com.example.webview.AdTrackerBlocker.blockedCount()
+                        binding.storageCard.tvShieldStats.text = getString(
+                            R.string.shield_filters_stats,
+                            rules.toString(),
+                            blocked.toString()
+                        )
+                        binding.storageCard.btnUpdateFilters.isEnabled = !status.isUpdating
+                        binding.storageCard.btnUpdateFilters.alpha = if (status.isUpdating) 0f else 1f
+                        binding.storageCard.progressUpdateFilters.isVisible = status.isUpdating
+                    }
+                }
+                launch {
+                    com.example.webview.AdTrackerBlocker.blockedCountFlow.collect { blocked ->
+                        if (_binding == null) return@collect
+                        val rules = com.example.webview.AdTrackerBlocker.totalRuleCount()
+                        binding.storageCard.tvShieldStats.text = getString(
+                            R.string.shield_filters_stats,
+                            rules.toString(),
+                            blocked.toString()
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private fun updateCacheSizeLabel() {

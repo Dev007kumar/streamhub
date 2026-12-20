@@ -231,6 +231,16 @@ class MainActivity : AppCompatActivity() {
                     openInExternalBrowser(url)
                 }
 
+                override fun onConfirmExternalUrl(url: String, host: String) {
+                    Snackbar.make(
+                        binding.root,
+                        getString(R.string.webview_external_redirect_blocked, host),
+                        Snackbar.LENGTH_LONG
+                    ).setAction(R.string.webview_open_external_action) {
+                        openInExternalBrowser(url)
+                    }.show()
+                }
+
                 override fun onDownloadRequested(
                     url: String,
                     userAgent: String?,
