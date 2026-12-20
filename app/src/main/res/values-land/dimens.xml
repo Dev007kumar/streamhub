@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Landscape compact vertical spacing -->
+    <dimen name="screen_padding_horizontal">16dp</dimen>
+    <dimen name="screen_padding_top">10dp</dimen>
+    <dimen name="card_padding">12dp</dimen>
+    <dimen name="bottom_bar_height">56dp</dimen>
+    <dimen name="nav_rail_width">72dp</dimen>
+    <dimen name="splash_logo_size">76dp</dimen>
+</resources>

@@ -1,0 +1,427 @@
+package com.example.webview
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.http.SslError
+import android.os.Message
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.example.R
+import com.example.data.model.Site
+import com.example.databinding.LayoutWebviewErrorBinding
+import com.example.player.NativePlayerBridge
+
+/**
+ * Encapsulates a single persistent WebView tab with SwipeRefreshLayout, SSL/offline error screen,
+ * hardware-accelerated video, fullscreen callback, keep-awake while playing, and optional
+ * web-to-native Media3 handoff bridge.
+ */
+class SiteWebViewTab(
+    private val context: Context,
+    initialSite: Site,
+    private val callbacks: Callbacks
+) {
+
+    interface Callbacks {
+        fun onProgressChanged(siteId: Long, progress: Int)
+        fun onOpenExternalUrl(url: String)
+        fun onDownloadRequested(
+            url: String,
+            userAgent: String?,
+            contentDisposition: String?,
+            mimeType: String?
+        )
+        fun onShowCustomFullscreenView(view: View, callback: WebChromeClient.CustomViewCallback)
+        fun onHideCustomFullscreenView()
+        fun onOpenInNativePlayer(mediaUrl: String, title: String, artworkUrl: String?)
+        fun onVideoPlayingStateChanged(siteId: Long, isPlaying: Boolean)
+    }
+
+    var site: Site = initialSite
+        private set
+
+    var progress: Int = 0
+        private set
+
+    @Volatile
+    var isVideoPlaying: Boolean = false
+        private set
+
+    @Volatile
+    var isFullscreenActive: Boolean = false
+        private set
+
+    private var lastFailedUrl: String? = null
+    private var hasMainFrameError: Boolean = false
+    private var isDestroyed: Boolean = false
+
+    val rootContainer: FrameLayout = FrameLayout(context).apply {
+        layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        setBackgroundColor(ContextCompat.getColor(context, R.color.bg_obsidian))
+    }
+
+    val webView: WebView = WebView(context).apply {
+        layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        setBackgroundColor(ContextCompat.getColor(context, R.color.bg_obsidian))
+        setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        isVerticalScrollBarEnabled = false
+        isHorizontalScrollBarEnabled = false
+    }
+
+    val swipeRefreshLayout: SwipeRefreshLayout = SwipeRefreshLayout(context).apply {
+        layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        setColorSchemeResources(R.color.brand_cyan, R.color.brand_indigo)
+        setProgressBackgroundColorSchemeResource(R.color.surface_elevated)
+        addView(webView)
+    }
+
+    private val errorBinding: LayoutWebviewErrorBinding = LayoutWebviewErrorBinding.inflate(
+        LayoutInflater.from(context),
+        rootContainer,
+        false
+    )
+
+    private val mediaDetector = MediaPlaybackDetector { playing ->
+        webView.post {
+            isVideoPlaying = playing
+            swipeRefreshLayout.isEnabled = !playing && !isFullscreenActive
+            updateKeepScreenOn()
+            callbacks.onVideoPlayingStateChanged(site.id, playing)
+        }
+    }
+
+    private val nativePlayerBridge = NativePlayerBridge(
+        isEnabled = { site.settings.useNativePlayer },
+        onOpenMedia = { url, title, artwork ->
+            webView.post { callbacks.onOpenInNativePlayer(url, title, artwork) }
+        }
+    )
+
+    init {
+        rootContainer.addView(swipeRefreshLayout)
+        rootContainer.addView(errorBinding.root)
+        configureWebView()
+        configureSwipeRefresh()
+        configureErrorOverlay()
+        loadInitialUrl()
+    }
+
+    @SuppressLint("JavascriptInterface")
+    private fun configureWebView() {
+        WebViewConfigHelper.applyCoreSettings(webView, site.settings)
+        updateKeepScreenOn()
+        webView.addJavascriptInterface(mediaDetector, MediaPlaybackDetector.JS_INTERFACE_NAME)
+        webView.addJavascriptInterface(nativePlayerBridge, NativePlayerBridge.JS_INTERFACE_NAME)
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val targetUrl = request?.url?.toString() ?: return false
+                return handleNavigation(targetUrl, request.isForMainFrame)
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                if (url != null) {
+                    hasMainFrameError = false
+                    errorBinding.root.isVisible = false
+                    webView.isVisible = true
+                }
+                progress = 5
+                callbacks.onProgressChanged(site.id, progress)
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                swipeRefreshLayout.isRefreshing = false
+                if (!hasMainFrameError) {
+                    errorBinding.root.isVisible = false
+                    webView.isVisible = true
+                }
+                progress = 100
+                callbacks.onProgressChanged(site.id, 100)
+                CookieManager.getInstance().flush()
+                view?.let { mediaDetector.injectInto(it) }
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                view?.let { mediaDetector.injectInto(it) }
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame != true) return
+                val errorCode = error?.errorCode ?: ERROR_UNKNOWN
+                if (errorCode == ERROR_UNKNOWN && error?.description?.toString()?.contains("ERR_ABORTED", true) == true) {
+                    return
+                }
+                swipeRefreshLayout.isRefreshing = false
+                val failedUrl = request.url?.toString() ?: site.url
+                lastFailedUrl = failedUrl
+                hasMainFrameError = true
+                val isOffline = errorCode == ERROR_HOST_LOOKUP ||
+                    errorCode == ERROR_CONNECT ||
+                    errorCode == ERROR_TIMEOUT ||
+                    errorCode == ERROR_IO
+                showErrorScreen(
+                    isSsl = false,
+                    isOffline = isOffline,
+                    detail = error?.description?.toString().orEmpty().ifBlank { "Error $errorCode" },
+                    url = failedUrl
+                )
+            }
+
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: SslErrorHandler?,
+                error: SslError?
+            ) {
+                handler?.cancel()
+                swipeRefreshLayout.isRefreshing = false
+                val failedUrl = error?.url ?: webView.url ?: site.url
+                lastFailedUrl = failedUrl
+                hasMainFrameError = true
+                val reasonRes = when (error?.primaryError) {
+                    SslError.SSL_EXPIRED -> R.string.webview_ssl_expired
+                    SslError.SSL_NOTYETVALID -> R.string.webview_ssl_not_yet_valid
+                    SslError.SSL_IDMISMATCH -> R.string.webview_ssl_id_mismatch
+                    SslError.SSL_UNTRUSTED -> R.string.webview_ssl_untrusted
+                    else -> R.string.webview_ssl_invalid
+                }
+                showErrorScreen(
+                    isSsl = true,
+                    isOffline = false,
+                    detail = context.getString(reasonRes),
+                    url = failedUrl
+                )
+            }
+        }
+
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                super.onProgressChanged(view, newProgress)
+                progress = newProgress
+                callbacks.onProgressChanged(site.id, newProgress)
+                if (newProgress >= 100) {
+                    swipeRefreshLayout.isRefreshing = false
+                }
+            }
+
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?
+            ): Boolean = false
+
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (view == null || callback == null) return
+                isFullscreenActive = true
+                swipeRefreshLayout.isEnabled = false
+                updateKeepScreenOn()
+                callbacks.onShowCustomFullscreenView(view, callback)
+            }
+
+            override fun onHideCustomView() {
+                isFullscreenActive = false
+                swipeRefreshLayout.isEnabled = !isVideoPlaying
+                updateKeepScreenOn()
+                callbacks.onHideCustomFullscreenView()
+            }
+        }
+
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
+            callbacks.onDownloadRequested(url, userAgent, contentDisposition, mimetype)
+        }
+    }
+
+    private fun handleNavigation(targetUrl: String, isMainFrame: Boolean): Boolean {
+        return when (DomainPolicy.decide(site.url, targetUrl, isMainFrame)) {
+            DomainPolicy.NavigationDecision.ALLOW_IN_WEBVIEW -> false
+            DomainPolicy.NavigationDecision.OPEN_EXTERNAL_BROWSER -> {
+                callbacks.onOpenExternalUrl(targetUrl)
+                true
+            }
+            DomainPolicy.NavigationDecision.IGNORE_UNSUPPORTED -> true
+        }
+    }
+
+    private fun configureSwipeRefresh() {
+        swipeRefreshLayout.setOnChildScrollUpCallback { _, _ ->
+            isVideoPlaying ||
+                isFullscreenActive ||
+                webView.scrollY > 0 ||
+                webView.canScrollVertically(-1)
+        }
+        swipeRefreshLayout.setOnRefreshListener { reload() }
+    }
+
+    private fun configureErrorOverlay() {
+        errorBinding.btnRetryPage.setOnClickListener { retryLastFailedOrReload() }
+    }
+
+    private fun showErrorScreen(
+        isSsl: Boolean,
+        isOffline: Boolean,
+        detail: String,
+        url: String
+    ) {
+        webView.isVisible = false
+        errorBinding.root.isVisible = true
+        errorBinding.tvErrorUrl.text = url
+
+        when {
+            isSsl -> {
+                errorBinding.ivErrorIcon.setImageResource(R.drawable.ic_warning_shield)
+                errorBinding.ivErrorIcon.setColorFilter(
+                    ContextCompat.getColor(context, R.color.badge_default_amber)
+                )
+                errorBinding.tvErrorTitle.text = context.getString(R.string.webview_error_ssl_title)
+                errorBinding.tvErrorMessage.text =
+                    context.getString(R.string.webview_error_ssl_message, detail)
+            }
+            isOffline -> {
+                errorBinding.ivErrorIcon.setImageResource(R.drawable.ic_wifi_off)
+                errorBinding.ivErrorIcon.setColorFilter(
+                    ContextCompat.getColor(context, R.color.status_error)
+                )
+                errorBinding.tvErrorTitle.text =
+                    context.getString(R.string.webview_error_offline_title)
+                errorBinding.tvErrorMessage.text =
+                    context.getString(R.string.webview_error_offline_message)
+            }
+            else -> {
+                errorBinding.ivErrorIcon.setImageResource(R.drawable.ic_error_outline)
+                errorBinding.ivErrorIcon.setColorFilter(
+                    ContextCompat.getColor(context, R.color.status_error)
+                )
+                errorBinding.tvErrorTitle.text =
+                    context.getString(R.string.webview_error_generic_title)
+                errorBinding.tvErrorMessage.text =
+                    context.getString(R.string.webview_error_generic_message, detail)
+            }
+        }
+    }
+
+    private fun updateKeepScreenOn() {
+        webView.keepScreenOn = site.settings.keepScreenOn || isVideoPlaying || isFullscreenActive
+    }
+
+    fun isMediaActiveForPip(): Boolean = isVideoPlaying || isFullscreenActive
+
+    fun toggleVideoPlaybackFromPip() {
+        val script = """
+            (function() {
+              var videos = document.querySelectorAll('video');
+              for (var i = 0; i < videos.length; i++) {
+                var v = videos[i];
+                if (!v.paused && !v.ended) { v.pause(); return false; }
+              }
+              if (videos.length > 0) { videos[0].play(); return true; }
+              return false;
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(script, null)
+    }
+
+    private fun loadInitialUrl() {
+        webView.loadUrl(site.url)
+    }
+
+    fun updateSite(updated: Site) {
+        val prevSettings = site.settings
+        val prevUrl = site.url
+        site = updated
+        updateKeepScreenOn()
+
+        val userAgentChanged = prevSettings.desktopMode != updated.settings.desktopMode
+        val popupChanged = prevSettings.blockPopups != updated.settings.blockPopups
+        if (userAgentChanged || popupChanged) {
+            WebViewConfigHelper.applyPerSiteSettings(webView.settings, updated.settings)
+        }
+        if (userAgentChanged || prevUrl != updated.url) {
+            if (prevUrl != updated.url) {
+                webView.loadUrl(updated.url)
+            } else {
+                reload()
+            }
+        }
+    }
+
+    fun reload() {
+        hasMainFrameError = false
+        errorBinding.root.isVisible = false
+        webView.isVisible = true
+        val target = lastFailedUrl ?: webView.url ?: site.url
+        lastFailedUrl = null
+        if (webView.url.isNullOrBlank() || target != webView.url) {
+            webView.loadUrl(target)
+        } else {
+            webView.reload()
+        }
+    }
+
+    fun retryLastFailedOrReload() {
+        val target = lastFailedUrl ?: webView.url ?: site.url
+        hasMainFrameError = false
+        lastFailedUrl = null
+        errorBinding.root.isVisible = false
+        webView.isVisible = true
+        webView.loadUrl(target)
+    }
+
+    fun canGoBack(): Boolean = webView.canGoBack()
+
+    fun goBack() {
+        if (hasMainFrameError) {
+            hasMainFrameError = false
+            errorBinding.root.isVisible = false
+            webView.isVisible = true
+        }
+        if (webView.canGoBack()) {
+            webView.goBack()
+        }
+    }
+
+    fun onDestroy() {
+        if (isDestroyed) return
+        isDestroyed = true
+        webView.stopLoading()
+        webView.removeJavascriptInterface(MediaPlaybackDetector.JS_INTERFACE_NAME)
+        webView.removeJavascriptInterface(NativePlayerBridge.JS_INTERFACE_NAME)
+        webView.loadUrl("about:blank")
+        webView.clearHistory()
+        webView.removeAllViews()
+        swipeRefreshLayout.removeAllViews()
+        webView.destroy()
+    }
+}

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Default SiteHub Obsidian Dark core surfaces (#09090E) -->
+    <color name="bg_obsidian">#FF09090E</color>
+    <color name="surface_base">#FF111119</color>
+    <color name="surface_card">#FF151520</color>
+    <color name="surface_elevated">#FF1C1C2A</color>
+    <color name="surface_input">#FF14141F</color>
+    <color name="stroke_subtle">#FF26263A</color>
+    <color name="stroke_focused">#FF38BDF8</color>
+
+    <!-- Brand accents -->
+    <color name="brand_cyan">#FF38BDF8</color>
+    <color name="brand_cyan_soft">#2238BDF8</color>
+    <color name="brand_on_primary">#FF06131C</color>
+    <color name="brand_indigo">#FF818CF8</color>
+    <color name="brand_indigo_soft">#24818CF8</color>
+
+    <!-- Semantic -->
+    <color name="badge_default_amber">#FFFBBF24</color>
+    <color name="badge_default_amber_bg">#1FFBBF24</color>
+    <color name="status_success">#FF34D399</color>
+    <color name="status_error">#FFF87171</color>
+    <color name="status_error_bg">#1EF87171</color>
+
+    <!-- Typography -->
+    <color name="text_primary">#FFF4F4F8</color>
+    <color name="text_secondary">#FFA1A1B5</color>
+    <color name="text_muted">#FF6E6E85</color>
+
+    <!-- Misc -->
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="ripple_cyan">#3338BDF8</color>
+    <color name="nav_indicator">#2638BDF8</color>
+    <color name="divider_subtle">#FF1E1E2E</color>
+</resources>

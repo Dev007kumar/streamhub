@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/hubFragment"
+        android:icon="@drawable/ic_hub"
+        android:title="@string/nav_hub" />
+    <item
+        android:id="@+id/siteManagerFragment"
+        android:icon="@drawable/ic_tune"
+        android:title="@string/nav_site_manager" />
+</menu>

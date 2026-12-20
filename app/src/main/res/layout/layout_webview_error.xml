@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/errorRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_obsidian"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:paddingHorizontal="32dp"
+    android:visibility="gone">
+
+    <FrameLayout
+        android:layout_width="72dp"
+        android:layout_height="72dp"
+        android:background="@drawable/bg_favicon_container">
+
+        <ImageView
+            android:id="@+id/ivErrorIcon"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_gravity="center"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_wifi_off"
+            app:tint="@color/status_error" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/tvErrorTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:fontFamily="@font/space_grotesk"
+        android:gravity="center"
+        android:text="@string/webview_error_offline_title"
+        android:textColor="@color/text_primary"
+        android:textSize="@dimen/text_headline"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvErrorMessage"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center"
+        android:lineSpacingExtra="3dp"
+        android:text="@string/webview_error_offline_message"
+        android:textColor="@color/text_secondary"
+        android:textSize="@dimen/text_body" />
+
+    <TextView
+        android:id="@+id/tvErrorUrl"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:ellipsize="middle"
+        android:maxLines="1"
+        android:textColor="@color/text_muted"
+        android:textSize="@dimen/text_caption" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnRetryPage"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:minWidth="148dp"
+        android:minHeight="@dimen/touch_target_min"
+        android:text="@string/webview_retry"
+        android:textColor="@color/brand_on_primary"
+        app:backgroundTint="@color/brand_cyan"
+        app:cornerRadius="14dp"
+        app:icon="@drawable/ic_refresh"
+        app:iconTint="@color/brand_on_primary" />
+
+</LinearLayout>

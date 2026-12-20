@@ -1,0 +1,190 @@
+<resources>
+    <string name="app_name">SiteHub</string>
+    <string name="app_tagline">Your unified web &amp; media launcher</string>
+
+    <!-- Navigation -->
+    <string name="nav_hub">Hub</string>
+    <string name="nav_site_manager">Site Manager</string>
+
+    <!-- Hub screen -->
+    <string name="hub_greeting_subtitle">Saved Sites</string>
+    <string name="hub_default_section">Default Start Tab</string>
+    <string name="hub_all_sites_section">All Saved Sites</string>
+    <string name="hub_manage_action">Manage</string>
+    <string name="hub_empty_title">No sites saved yet</string>
+    <string name="hub_empty_subtitle">Add your favorite web apps or media sites in the Site Manager to build your hub.</string>
+    <string name="hub_empty_cta">Open Site Manager</string>
+    <string name="hub_launch_part2_hint">WebView container connects in Part 2 · %1$s</string>
+    <string name="hub_sites_count">%1$d sites</string>
+    <string name="hub_site_count_singular">1 site</string>
+    <string name="hub_metadata_refreshed">Site icons and titles refreshed</string>
+    <string name="hub_start_tab_badge">Start tab</string>
+
+    <!-- Site Manager -->
+    <string name="manager_title">Site Manager</string>
+    <string name="manager_subtitle">Add, reorder, back up, and configure your sites</string>
+    <string name="manager_add_section">Add New Site</string>
+    <string name="manager_url_hint">example.com or https://…</string>
+    <string name="manager_url_helper">We normalize URLs, verify loading, and grab title &amp; icon automatically.</string>
+    <string name="manager_paste">Paste</string>
+    <string name="manager_add">Add</string>
+    <string name="manager_adding">Checking…</string>
+    <string name="manager_clipboard_empty">Clipboard does not contain text to paste</string>
+    <string name="manager_site_added">Added %1$s</string>
+    <string name="manager_saved_sites_section">Saved Sites</string>
+    <string name="manager_drag_hint">Drag handle to reorder</string>
+    <string name="manager_empty_title">Your site list is empty</string>
+    <string name="manager_empty_subtitle">Paste a URL above or share a link from another app to add it here.</string>
+    <string name="manager_backup_section">Backup &amp; Transfer</string>
+    <string name="manager_export_json">Export JSON</string>
+    <string name="manager_import_json">Import JSON</string>
+    <string name="manager_export_success">Exported %1$d site(s) to JSON</string>
+    <string name="manager_export_failed">Could not export sites: %1$s</string>
+    <string name="manager_import_success">Imported %1$d site(s)</string>
+    <string name="manager_import_summary">Imported %1$d, skipped %2$d duplicate(s)</string>
+    <string name="manager_import_summary_invalid">Imported %1$d, skipped %2$d duplicate(s) &amp; %3$d invalid</string>
+    <string name="manager_import_failed">Import failed: %1$s</string>
+    <string name="manager_order_saved">Order updated</string>
+
+    <!-- Site actions & menu -->
+    <string name="action_rename">Rename</string>
+    <string name="action_reload_metadata">Reload title &amp; icon</string>
+    <string name="action_set_default">Set as default start tab</string>
+    <string name="action_already_default">Default start tab</string>
+    <string name="action_site_settings">Site settings</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_more_options">More options for %1$s</string>
+    <string name="action_drag_handle">Drag to reorder %1$s</string>
+    <string name="action_reload_site">Reload %1$s</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_rename_title">Rename site</string>
+    <string name="dialog_rename_hint">Display name</string>
+    <string name="dialog_rename_empty_error">Name cannot be empty</string>
+    <string name="dialog_delete_title">Delete site?</string>
+    <string name="dialog_delete_message">Remove \"%1$s\" (%2$s) from SiteHub? This cannot be undone.</string>
+    <string name="dialog_delete_confirm">Delete</string>
+    <string name="dialog_site_deleted">Deleted %1$s</string>
+    <string name="dialog_default_updated">%1$s is now your default start tab</string>
+    <string name="dialog_reloaded_site">Updated %1$s</string>
+    <string name="dialog_reload_failed">Could not reload %1$s: %2$s</string>
+
+    <!-- Per-site settings dialog -->
+    <string name="settings_sheet_title">Site settings</string>
+    <string name="settings_desktop_mode">Desktop mode</string>
+    <string name="settings_desktop_mode_desc">Request the desktop user agent when loading this site</string>
+    <string name="settings_block_popups">Block popups</string>
+    <string name="settings_block_popups_desc">Prevent unwanted popup windows and redirects</string>
+    <string name="settings_keep_screen_on">Keep screen on</string>
+    <string name="settings_keep_screen_on_desc">Prevent display sleep while viewing this site</string>
+    <string name="settings_saved">Saved settings for %1$s</string>
+
+    <!-- Badges / chips -->
+    <string name="chip_desktop">Desktop</string>
+    <string name="chip_no_popups">No popups</string>
+    <string name="chip_keep_awake">Keep awake</string>
+
+    <!-- Shared intent -->
+    <string name="shared_link_title">Add shared link?</string>
+    <string name="shared_link_message">SiteHub received a link from another app. Verify and save it to your site list?</string>
+    <string name="shared_link_add">Add site</string>
+    <string name="shared_link_invalid">No valid web link found in the shared text.</string>
+
+    <!-- Content descriptions -->
+    <string name="cd_site_favicon">Favicon for %1$s</string>
+    <string name="cd_app_logo">SiteHub emblem</string>
+    <string name="cd_default_star">Default start tab</string>
+    <string name="cd_manage_sites">Open Site Manager</string>
+
+    <!-- Part 2: Dynamic navigation & WebView core -->
+    <string name="nav_manage_short">Sites</string>
+    <string name="tab_action_reload">Reload page</string>
+    <string name="tab_action_edit">Edit site</string>
+    <string name="tab_action_delete">Delete site</string>
+    <string name="tab_action_set_default">Set as default start tab</string>
+    <string name="tab_desktop_reloaded">Switched %1$s to Desktop mode</string>
+    <string name="tab_mobile_reloaded">Switched %1$s to Mobile mode</string>
+
+    <string name="webview_retry">Retry</string>
+    <string name="webview_error_offline_title">No internet connection</string>
+    <string name="webview_error_offline_message">Check your Wi-Fi or mobile data connection, then tap Retry to load this site.</string>
+    <string name="webview_error_generic_title">Unable to load page</string>
+    <string name="webview_error_generic_message">Something went wrong while loading this page (%1$s).</string>
+    <string name="webview_error_ssl_title">Connection is not secure</string>
+    <string name="webview_error_ssl_message">SiteHub blocked this connection because the site\'s security certificate could not be verified (%1$s).</string>
+    <string name="webview_ssl_expired">certificate expired</string>
+    <string name="webview_ssl_not_yet_valid">certificate not yet valid</string>
+    <string name="webview_ssl_id_mismatch">hostname mismatch</string>
+    <string name="webview_ssl_untrusted">untrusted certificate authority</string>
+    <string name="webview_ssl_invalid">invalid certificate</string>
+    <string name="webview_external_link_error">No app available to open this link.</string>
+    <string name="webview_download_started">Downloading %1$s</string>
+    <string name="webview_download_failed">Download failed: %1$s</string>
+    <string name="webview_no_sites_title">No sites configured</string>
+    <string name="webview_no_sites_subtitle">Open the Site Manager to add your first web app.</string>
+
+    <!-- Part 3: Native player, background service & WebView PiP -->
+    <string name="settings_use_native_player">Use native player for media</string>
+    <string name="settings_use_native_player_desc">Allow pages to hand off streams &amp; files to SiteHub\'s Media3 player</string>
+    <string name="manager_open_player_title">SiteHub Media Player</string>
+    <string name="manager_open_player_subtitle">Play local files, HLS/DASH, MP4, MKV, FLAC, Opus &amp; more</string>
+    <string name="manager_open_player_btn">Open Player</string>
+
+    <string name="player_notification_channel_name">Media playback</string>
+    <string name="player_notification_channel_desc">Controls for background audio and video playback</string>
+    <string name="player_pip_play">Play</string>
+    <string name="player_pip_pause">Pause</string>
+    <string name="player_empty_title">SiteHub Media Player</string>
+    <string name="player_empty_subtitle">Open any local audio/video file or stream URL (HLS, DASH, MP4, MKV, FLAC, Opus, WAV, WMA, ALAC, APE).</string>
+    <string name="player_pick_file">Pick local file</string>
+    <string name="player_open_url">Open media URL</string>
+    <string name="player_url_dialog_title">Open media URL</string>
+    <string name="player_url_dialog_hint">https://… (.m3u8, .mpd, .mp4, .mp3, .flac)</string>
+    <string name="player_url_invalid">Enter a valid http:// or https:// media URL.</string>
+    <string name="player_load_subtitle">Load subtitle (.srt / .vtt)</string>
+    <string name="player_subtitle_loaded">Loaded subtitle: %1$s</string>
+    <string name="player_speed">Speed</string>
+    <string name="player_tracks">Tracks</string>
+    <string name="player_audio_tracks">Audio tracks</string>
+    <string name="player_subtitle_tracks">Subtitles</string>
+    <string name="player_subtitles_off">Off</string>
+    <string name="player_aspect_fit">FIT</string>
+    <string name="player_aspect_fill">FILL</string>
+    <string name="player_aspect_zoom">ZOOM</string>
+    <string name="player_aspect_16_9">16:9</string>
+    <string name="player_aspect_4_3">4:3</string>
+    <string name="player_error_title">Playback error</string>
+    <string name="player_error_unsupported">This format or codec is not supported by ExoPlayer/FFmpeg on this device.</string>
+    <string name="player_error_network">Network connection lost. Retrying automatically (%1$d/3)…</string>
+    <string name="player_error_network_final">Network connection lost. Check your connection and tap Retry.</string>
+    <string name="player_try_libvlc">libVLC fallback</string>
+    <string name="player_open_external">Open in external player</string>
+    <string name="player_no_external_app">No compatible external player found.</string>
+    <string name="player_brightness_hud">Brightness %1$d%%</string>
+    <string name="player_volume_hud">Volume %1$d%%</string>
+    <string name="player_seek_back_hud">−10s</string>
+    <string name="player_seek_fwd_hud">+10s</string>
+    <string name="player_resumed_position">Resumed from %1$s</string>
+    <string name="player_cd_back">Close player</string>
+    <string name="player_cd_play_pause">Play or pause</string>
+    <string name="player_cd_prev">Previous track</string>
+    <string name="player_cd_next">Next track</string>
+    <string name="player_cd_pip">Enter Picture-in-Picture</string>
+    <string name="player_cd_fullscreen">Toggle fullscreen</string>
+    <string name="player_cd_open_file">Open local media file</string>
+    <string name="player_cd_open_url">Open media URL</string>
+    <string name="player_cd_subtitles">Audio and subtitle tracks</string>
+    <string name="player_cd_external">Open in external player</string>
+    <string name="player_cd_aspect">Cycle aspect ratio</string>
+
+    <!-- Part 4: Appearance & responsive UI -->
+    <string name="settings_appearance_section">Appearance</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_dynamic_colors">Material 3 dynamic colors</string>
+    <string name="settings_dynamic_colors_desc">Match accent colors to your wallpaper (Android 12+)</string>
+    <string name="settings_theme_restart_hint">Theme preference updated</string>
+</resources>

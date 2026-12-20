@@ -1,0 +1,160 @@
+package com.example.webview
+
+import java.net.URI
+
+/**
+ * Decides whether a navigation URL stays inside the site's WebView tab
+ * or opens in the device's external browser.
+ */
+object DomainPolicy {
+
+    enum class NavigationDecision {
+        ALLOW_IN_WEBVIEW,
+        OPEN_EXTERNAL_BROWSER,
+        IGNORE_UNSUPPORTED
+    }
+
+    // Common embedded video, audio, CDN, and SSO/auth domains that streaming & media apps rely on
+    private val EMBEDDED_PLAYER_DOMAINS = setOf(
+        // Video players & embeds
+        "youtube.com",
+        "youtube-nocookie.com",
+        "youtu.be",
+        "vimeo.com",
+        "dailymotion.com",
+        "dai.ly",
+        "jwplatform.com",
+        "jwpcdn.com",
+        "cloudflarestream.com",
+        "videodelivery.net",
+        "b-cdn.net",
+        "bunnycdn.com",
+        "streamtape.com",
+        "streamtape.to",
+        "dood.to",
+        "dood.watch",
+        "dood.la",
+        "doodstream.com",
+        "d000d.com",
+        "ds2play.com",
+        "filemoon.sx",
+        "filemoon.in",
+        "vidplay.site",
+        "vidplay.online",
+        "megacloud.tv",
+        "rabbitstream.net",
+        "vidcloud9.com",
+        "vidsrc.to",
+        "vidsrc.me",
+        "vidsrc.xyz",
+        "vidsrc.cc",
+        "vidsrc.in",
+        "embed.su",
+        "mixdrop.co",
+        "mixdrop.to",
+        "streamwish.to",
+        "wishembed.pro",
+        "mp4upload.com",
+        "ok.ru",
+        "vk.com",
+        // Audio / music embeds
+        "soundcloud.com",
+        "spotify.com",
+        "bandcamp.com",
+        "audiomack.com",
+        "deezer.com",
+        // Player verification & sign-in flows
+        "challenges.cloudflare.com",
+        "recaptcha.net",
+        "hcaptcha.com",
+        "accounts.google.com",
+        "gstatic.com",
+        "googleapis.com",
+        "googleusercontent.com"
+    )
+
+    // Multi-label public suffixes we encounter often so registrable-domain matching stays accurate
+    private val MULTI_LABEL_TLDS = setOf(
+        "co.uk", "org.uk", "ac.uk", "gov.uk",
+        "com.au", "net.au", "org.au",
+        "co.jp", "co.kr", "co.in", "co.nz", "co.za",
+        "com.br", "com.mx", "com.tr", "com.ar",
+        "de5.net", "eu.org", "github.io", "pages.dev", "vercel.app", "netlify.app", "workers.dev"
+    )
+
+    fun decide(
+        siteHomeUrl: String,
+        targetUrl: String,
+        isMainFrame: Boolean
+    ): NavigationDecision {
+        val trimmed = targetUrl.trim()
+        if (trimmed.isEmpty()) return NavigationDecision.IGNORE_UNSUPPORTED
+
+        val lower = trimmed.lowercase()
+        if (lower == "about:blank" || lower.startsWith("data:") || lower.startsWith("blob:")) {
+            return NavigationDecision.ALLOW_IN_WEBVIEW
+        }
+
+        val scheme = Regex("""^([a-zA-Z][a-zA-Z0-9+.-]*):""").find(trimmed)?.groupValues?.get(1)?.lowercase()
+            ?: return NavigationDecision.IGNORE_UNSUPPORTED
+        if (scheme != "http" && scheme != "https") {
+            return when (scheme) {
+                "mailto", "tel", "sms", "geo", "market" -> NavigationDecision.OPEN_EXTERNAL_BROWSER
+                else -> NavigationDecision.IGNORE_UNSUPPORTED
+            }
+        }
+
+        // Subframes (iframes for embedded players, captions, scripts) should always stay inside the WebView
+        if (!isMainFrame) {
+            return NavigationDecision.ALLOW_IN_WEBVIEW
+        }
+
+        val targetHost = extractHost(trimmed) ?: return NavigationDecision.IGNORE_UNSUPPORTED
+        val homeHost = extractHost(siteHomeUrl) ?: return NavigationDecision.ALLOW_IN_WEBVIEW
+
+        if (isSameSiteOrSubdomain(homeHost, targetHost)) {
+            return NavigationDecision.ALLOW_IN_WEBVIEW
+        }
+
+        if (isEmbeddedPlayerDomain(targetHost)) {
+            return NavigationDecision.ALLOW_IN_WEBVIEW
+        }
+
+        return NavigationDecision.OPEN_EXTERNAL_BROWSER
+    }
+
+    private fun extractHost(url: String): String? {
+        return try {
+            URI(url).host?.lowercase()?.removePrefix("www.")?.takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            // Fallback for URLs containing unescaped hash characters
+            val beforeFragment = url.substringBefore('#').substringBefore('?')
+            runCatching { URI(beforeFragment).host?.lowercase()?.removePrefix("www.") }.getOrNull()
+        }
+    }
+
+    internal fun isSameSiteOrSubdomain(homeHost: String, targetHost: String): Boolean {
+        if (homeHost == targetHost) return true
+        val homeRoot = registrableDomain(homeHost)
+        val targetRoot = registrableDomain(targetHost)
+        return homeRoot == targetRoot
+    }
+
+    internal fun isEmbeddedPlayerDomain(host: String): Boolean {
+        return EMBEDDED_PLAYER_DOMAINS.any { allowed ->
+            host == allowed || host.endsWith(".$allowed")
+        }
+    }
+
+    internal fun registrableDomain(host: String): String {
+        val clean = host.lowercase().trimEnd('.')
+        val parts = clean.split('.')
+        if (parts.size <= 2) return clean
+        val lastTwo = "${parts[parts.size - 2]}.${parts[parts.size - 1]}"
+        return if (MULTI_LABEL_TLDS.contains(lastTwo) && parts.size >= 3) {
+            "${parts[parts.size - 3]}.$lastTwo"
+        } else {
+            lastTwo
+        }
+    }
+}

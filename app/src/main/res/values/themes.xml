@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SiteHub" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/brand_cyan</item>
+        <item name="colorOnPrimary">@color/brand_on_primary</item>
+        <item name="colorPrimaryContainer">@color/brand_cyan_soft</item>
+        <item name="colorOnPrimaryContainer">@color/brand_cyan</item>
+        <item name="colorSecondary">@color/brand_indigo</item>
+        <item name="colorOnSecondary">@color/bg_obsidian</item>
+        <item name="colorSecondaryContainer">@color/brand_indigo_soft</item>
+        <item name="colorOnSecondaryContainer">@color/brand_indigo</item>
+        <item name="colorTertiary">@color/badge_default_amber</item>
+        <item name="colorError">@color/status_error</item>
+        <item name="colorSurface">@color/bg_obsidian</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorSurfaceVariant">@color/surface_elevated</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="colorOutline">@color/stroke_subtle</item>
+        <item name="colorOutlineVariant">@color/divider_subtle</item>
+        <item name="colorSurfaceContainerLowest">@color/bg_obsidian</item>
+        <item name="colorSurfaceContainerLow">@color/surface_base</item>
+        <item name="colorSurfaceContainer">@color/surface_card</item>
+        <item name="colorSurfaceContainerHigh">@color/surface_elevated</item>
+        <item name="colorSurfaceContainerHighest">@color/surface_elevated</item>
+        <item name="android:windowBackground">@color/bg_obsidian</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.SiteHub.Dialog</item>
+        <item name="popupMenuStyle">@style/Widget.SiteHub.PopupMenu</item>
+    </style>
+
+    <style name="Theme.SiteHub.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/bg_obsidian</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/bg_obsidian</item>
+        <item name="postSplashScreenTheme">@style/Theme.SiteHub</item>
+    </style>
+
+    <style name="Theme.SiteHub.Player" parent="Theme.SiteHub">
+        <item name="android:windowBackground">@color/black</item>
+        <item name="colorSurface">@color/black</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+
+    <style name="ThemeOverlay.SiteHub.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="android:background">@color/surface_elevated</item>
+        <item name="colorSurface">@color/surface_elevated</item>
+        <item name="colorPrimary">@color/brand_cyan</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.SiteHub.Dialog</item>
+    </style>
+
+    <style name="ShapeAppearance.SiteHub.Dialog" parent="ShapeAppearance.Material3.Corner.Large">
+        <item name="cornerSize">20dp</item>
+    </style>
+
+    <style name="Widget.SiteHub.PopupMenu" parent="Widget.Material3.PopupMenu">
+        <item name="android:popupBackground">@drawable/bg_popup_menu</item>
+    </style>
+
+    <style name="TextAppearance.SiteHub.Display" parent="TextAppearance.Material3.HeadlineSmall">
+        <item name="android:fontFamily">@font/space_grotesk</item>
+        <item name="fontFamily">@font/space_grotesk</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:letterSpacing">-0.02</item>
+    </style>
+
+    <style name="TextAppearance.SiteHub.SectionTitle" parent="TextAppearance.Material3.TitleSmall">
+        <item name="android:fontFamily">@font/space_grotesk</item>
+        <item name="fontFamily">@font/space_grotesk</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:letterSpacing">0.06</item>
+        <item name="android:textAllCaps">true</item>
+    </style>
+</resources>

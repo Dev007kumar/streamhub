@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/nav_graph"
+    app:startDestination="@id/hubFragment">
+
+    <fragment
+        android:id="@+id/hubFragment"
+        android:name="com.example.ui.hub.HubFragment"
+        android:label="@string/nav_hub"
+        tools:layout="@layout/fragment_hub">
+        <action
+            android:id="@+id/action_hub_to_site_manager"
+            app:destination="@id/siteManagerFragment"
+            app:enterAnim="@android:anim/fade_in"
+            app:exitAnim="@android:anim/fade_out"
+            app:popEnterAnim="@android:anim/fade_in"
+            app:popExitAnim="@android:anim/fade_out" />
+    </fragment>
+
+    <fragment
+        android:id="@+id/siteManagerFragment"
+        android:name="com.example.ui.settings.SiteManagerFragment"
+        android:label="@string/nav_site_manager"
+        tools:layout="@layout/fragment_site_manager" />
+
+</navigation>

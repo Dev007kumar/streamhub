@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Base spacing & sizing tokens (compact / 320dp phones) -->
+    <dimen name="space_xs">4dp</dimen>
+    <dimen name="space_sm">8dp</dimen>
+    <dimen name="space_md">12dp</dimen>
+    <dimen name="space_lg">16dp</dimen>
+    <dimen name="space_xl">20dp</dimen>
+
+    <dimen name="screen_padding_horizontal">12dp</dimen>
+    <dimen name="screen_padding_top">12dp</dimen>
+    <dimen name="card_padding">12dp</dimen>
+    <dimen name="card_corner_radius">16dp</dimen>
+    <dimen name="card_gap">8dp</dimen>
+
+    <dimen name="touch_target_min">48dp</dimen>
+    <dimen name="bottom_bar_height">64dp</dimen>
+    <dimen name="nav_rail_width">72dp</dimen>
+    <dimen name="favicon_size">38dp</dimen>
+    <dimen name="splash_logo_size">84dp</dimen>
+
+    <!-- Typography scale (sp so system font scaling up to 200% works cleanly) -->
+    <dimen name="text_display">20sp</dimen>
+    <dimen name="text_headline">18sp</dimen>
+    <dimen name="text_title">14sp</dimen>
+    <dimen name="text_body">13sp</dimen>
+    <dimen name="text_caption">11sp</dimen>
+    <dimen name="text_section">11sp</dimen>
+    <dimen name="text_nav_label">11sp</dimen>
+</resources>

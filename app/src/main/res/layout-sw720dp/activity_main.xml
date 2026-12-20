@@ -1,0 +1,345 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootCoordinator"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_obsidian">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/mainContent"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/bg_obsidian">
+
+        <!-- Side Navigation Rail (10-inch tablets and large screens) -->
+        <LinearLayout
+            android:id="@+id/navRailContainer"
+            android:layout_width="@dimen/nav_rail_width"
+            android:layout_height="0dp"
+            android:background="@color/surface_base"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingVertical="14dp"
+            android:visibility="visible"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <ScrollView
+                android:id="@+id/navRailScrollView"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/navRailItems"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical" />
+            </ScrollView>
+
+            <View
+                android:layout_width="44dp"
+                android:layout_height="1dp"
+                android:layout_marginVertical="10dp"
+                android:background="@color/divider_subtle" />
+
+            <LinearLayout
+                android:id="@+id/btnRailOpenSiteManager"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:contentDescription="@string/cd_manage_sites"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="@dimen/touch_target_min"
+                android:orientation="vertical"
+                android:paddingVertical="10dp">
+
+                <FrameLayout
+                    android:id="@+id/railManageIndicatorContainer"
+                    android:layout_width="52dp"
+                    android:layout_height="34dp">
+
+                    <ImageView
+                        android:id="@+id/ivRailManageIcon"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_tune"
+                        app:tint="@color/text_muted" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/tvRailManageLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/nav_manage_short"
+                    android:textColor="@color/text_muted"
+                    android:textSize="@dimen/text_nav_label" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <View
+            android:id="@+id/navRailDivider"
+            android:layout_width="1dp"
+            android:layout_height="0dp"
+            android:background="@color/divider_subtle"
+            android:visibility="visible"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toEndOf="@id/navRailContainer"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <!-- Main content area -->
+        <FrameLayout
+            android:id="@+id/contentArea"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            app:layout_constraintBottom_toTopOf="@id/navDivider"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toEndOf="@id/navRailDivider"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <FrameLayout
+                android:id="@+id/webViewHost"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@color/bg_obsidian" />
+
+            <LinearLayout
+                android:id="@+id/emptySitesState"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@color/bg_obsidian"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingHorizontal="@dimen/screen_padding_horizontal"
+                android:visibility="gone">
+
+                <ImageView
+                    android:layout_width="68dp"
+                    android:layout_height="68dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_globe"
+                    app:tint="@color/brand_indigo" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:fontFamily="@font/space_grotesk"
+                    android:gravity="center"
+                    android:text="@string/webview_no_sites_title"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/text_headline"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:text="@string/webview_no_sites_subtitle"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="@dimen/text_body" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnEmptyManageSites"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:minHeight="@dimen/touch_target_min"
+                    android:text="@string/hub_empty_cta"
+                    android:textColor="@color/brand_on_primary"
+                    app:backgroundTint="@color/brand_cyan"
+                    app:cornerRadius="14dp"
+                    app:icon="@drawable/ic_add"
+                    app:iconTint="@color/brand_on_primary" />
+            </LinearLayout>
+
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/webProgressBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top"
+                android:max="100"
+                android:visibility="gone"
+                app:indicatorColor="@color/brand_cyan"
+                app:trackColor="@android:color/transparent"
+                app:trackThickness="3dp" />
+
+            <androidx.fragment.app.FragmentContainerView
+                android:id="@+id/navHostFragment"
+                android:name="androidx.navigation.fragment.NavHostFragment"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@color/bg_obsidian"
+                android:visibility="gone"
+                app:defaultNavHost="false"
+                app:navGraph="@navigation/nav_graph" />
+
+        </FrameLayout>
+
+        <View
+            android:id="@+id/navDivider"
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:background="@color/divider_subtle"
+            android:visibility="gone"
+            app:layout_constraintBottom_toTopOf="@id/bottomBarContainer"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent" />
+
+        <!-- Bottom bar (hidden on tablets; kept for ViewBinding consistency) -->
+        <LinearLayout
+            android:id="@+id/bottomBarContainer"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:background="@color/surface_base"
+            android:gravity="center_vertical"
+            android:minHeight="@dimen/bottom_bar_height"
+            android:orientation="horizontal"
+            android:visibility="gone"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent">
+
+            <com.google.android.material.bottomnavigation.BottomNavigationView
+                android:id="@+id/bottomNavigation"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@color/surface_base"
+                android:minHeight="@dimen/bottom_bar_height"
+                app:elevation="0dp"
+                app:itemActiveIndicatorStyle="@style/Widget.Material3.BottomNavigationView.ActiveIndicator"
+                app:itemIconSize="22dp"
+                app:itemRippleColor="@color/ripple_cyan"
+                app:itemTextColor="@color/bottom_nav_tint"
+                app:labelVisibilityMode="labeled" />
+
+            <HorizontalScrollView
+                android:id="@+id/scrollableTabBar"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@color/surface_base"
+                android:fillViewport="false"
+                android:minHeight="@dimen/bottom_bar_height"
+                android:overScrollMode="ifContentScrolls"
+                android:scrollbars="none"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/scrollableTabItems"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:minHeight="@dimen/bottom_bar_height"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="8dp" />
+            </HorizontalScrollView>
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="34dp"
+                android:background="@color/divider_subtle" />
+
+            <LinearLayout
+                android:id="@+id/btnOpenSiteManager"
+                android:layout_width="64dp"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:contentDescription="@string/cd_manage_sites"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="@dimen/bottom_bar_height"
+                android:orientation="vertical">
+
+                <FrameLayout
+                    android:id="@+id/manageIndicatorContainer"
+                    android:layout_width="44dp"
+                    android:layout_height="30dp">
+
+                    <ImageView
+                        android:id="@+id/ivManageIcon"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_tune"
+                        app:tint="@color/text_muted" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/tvManageLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:maxLines="1"
+                    android:text="@string/nav_manage_short"
+                    android:textColor="@color/text_muted"
+                    android:textSize="@dimen/text_nav_label" />
+            </LinearLayout>
+
+        </LinearLayout>
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <FrameLayout
+        android:id="@+id/fullscreenVideoContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/black"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/splashBrandOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/bg_obsidian"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:visibility="visible">
+
+        <ImageView
+            android:layout_width="@dimen/splash_logo_size"
+            android:layout_height="@dimen/splash_logo_size"
+            android:contentDescription="@string/cd_app_logo"
+            android:scaleType="fitCenter"
+            android:src="@drawable/sitehub_icon_fg_1797751305002" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:fontFamily="@font/space_grotesk"
+            android:letterSpacing="-0.02"
+            android:text="@string/app_name"
+            android:textColor="@color/text_primary"
+            android:textSize="36sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:fontFamily="@font/inter"
+            android:gravity="center"
+            android:paddingHorizontal="24dp"
+            android:text="@string/app_tagline"
+            android:textColor="@color/text_secondary"
+            android:textSize="@dimen/text_body" />
+
+    </LinearLayout>
+
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

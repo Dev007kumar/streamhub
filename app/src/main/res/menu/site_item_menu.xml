@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/menu_set_default"
+        android:icon="@drawable/ic_star_filled"
+        android:title="@string/action_set_default" />
+    <item
+        android:id="@+id/menu_reload"
+        android:icon="@drawable/ic_refresh"
+        android:title="@string/action_reload_metadata" />
+    <item
+        android:id="@+id/menu_rename"
+        android:icon="@drawable/ic_edit"
+        android:title="@string/action_rename" />
+    <item
+        android:id="@+id/menu_settings"
+        android:icon="@drawable/ic_tune"
+        android:title="@string/action_site_settings" />
+    <item
+        android:id="@+id/menu_delete"
+        android:icon="@drawable/ic_delete"
+        android:title="@string/action_delete" />
+</menu>

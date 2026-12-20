@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Large tablets (720dp+ width) -->
+    <dimen name="screen_padding_horizontal">32dp</dimen>
+    <dimen name="screen_padding_top">24dp</dimen>
+    <dimen name="card_padding">20dp</dimen>
+    <dimen name="card_corner_radius">22dp</dimen>
+    <dimen name="card_gap">14dp</dimen>
+
+    <dimen name="nav_rail_width">92dp</dimen>
+    <dimen name="favicon_size">48dp</dimen>
+    <dimen name="splash_logo_size">120dp</dimen>
+
+    <dimen name="text_display">30sp</dimen>
+    <dimen name="text_headline">24sp</dimen>
+    <dimen name="text_title">17sp</dimen>
+    <dimen name="text_body">15sp</dimen>
+</resources>
