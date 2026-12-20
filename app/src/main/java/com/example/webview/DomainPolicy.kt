@@ -148,6 +148,10 @@ object DomainPolicy {
 
     internal fun registrableDomain(host: String): String {
         val clean = host.lowercase().trimEnd('.')
+        val bare = clean.removeSurrounding("[", "]")
+        if (IPV4_REGEX.matches(bare) || bare.contains(':')) {
+            return clean
+        }
         val parts = clean.split('.')
         if (parts.size <= 2) return clean
         val lastTwo = "${parts[parts.size - 2]}.${parts[parts.size - 1]}"
@@ -157,4 +161,6 @@ object DomainPolicy {
             lastTwo
         }
     }
+
+    private val IPV4_REGEX = Regex("""^(?:\d{1,3}\.){3}\d{1,3}$""")
 }

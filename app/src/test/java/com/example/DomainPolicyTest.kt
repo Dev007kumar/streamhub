@@ -49,4 +49,12 @@ class DomainPolicyTest {
             DomainPolicy.decide("https://vumeto.live/", "https://twitter.com/someaccount", true)
         )
     }
+
+    @Test
+    fun `unrelated IPv4 addresses do not match by last two octets`() {
+        assertEquals(
+            DomainPolicy.NavigationDecision.OPEN_EXTERNAL_BROWSER,
+            DomainPolicy.decide("https://10.0.214.4/", "https://162.252.214.4/p", true)
+        )
+    }
 }

@@ -108,12 +108,16 @@
     <string name="tab_mobile_reloaded">Switched %1$s to Mobile mode</string>
 
     <string name="webview_retry">Retry</string>
+    <string name="webview_go_back">Go back</string>
+    <string name="webview_back_to_site">Back to site</string>
+    <string name="webview_open_in_browser">Open in browser</string>
     <string name="webview_error_offline_title">No internet connection</string>
     <string name="webview_error_offline_message">Check your Wi-Fi or mobile data connection, then tap Retry to load this site.</string>
     <string name="webview_error_generic_title">Unable to load page</string>
     <string name="webview_error_generic_message">Something went wrong while loading this page (%1$s).</string>
     <string name="webview_error_ssl_title">Connection is not secure</string>
-    <string name="webview_error_ssl_message">SiteHub blocked this connection because the site\'s security certificate could not be verified (%1$s).</string>
+    <string name="webview_error_ssl_message">SiteHub blocked this connection because the site\'s security certificate could not be verified (%1$s). You can retry or open it in your browser.</string>
+    <string name="webview_error_ssl_redirect_message">This page tried to redirect to an unverified address (%1$s). SiteHub blocked it to keep you safe—it may be an ad redirect or a network/ISP block page.</string>
     <string name="webview_ssl_expired">certificate expired</string>
     <string name="webview_ssl_not_yet_valid">certificate not yet valid</string>
     <string name="webview_ssl_id_mismatch">hostname mismatch</string>

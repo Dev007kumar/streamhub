@@ -66,6 +66,8 @@ class SiteWebViewTab(
         private set
 
     private var lastFailedUrl: String? = null
+    private var displayedErrorUrl: String? = null
+    private var pendingMainFrameUrl: String? = null
     private var hasMainFrameError: Boolean = false
     private var isDestroyed: Boolean = false
 
@@ -142,13 +144,19 @@ class SiteWebViewTab(
                 request: WebResourceRequest?
             ): Boolean {
                 val targetUrl = request?.url?.toString() ?: return false
-                return handleNavigation(targetUrl, request.isForMainFrame)
+                val blocked = handleNavigation(targetUrl, request.isForMainFrame)
+                if (!blocked && request.isForMainFrame) {
+                    pendingMainFrameUrl = targetUrl
+                }
+                return blocked
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 if (url != null) {
+                    pendingMainFrameUrl = url
                     hasMainFrameError = false
+                    displayedErrorUrl = null
                     errorBinding.root.isVisible = false
                     webView.isVisible = true
                 }
@@ -160,6 +168,7 @@ class SiteWebViewTab(
                 super.onPageFinished(view, url)
                 swipeRefreshLayout.isRefreshing = false
                 if (!hasMainFrameError) {
+                    pendingMainFrameUrl = null
                     errorBinding.root.isVisible = false
                     webView.isVisible = true
                 }
@@ -225,27 +234,39 @@ class SiteWebViewTab(
             ) {
                 // Never auto-proceed on SSL errors
                 handler?.cancel()
-                val failedUrl = error?.url ?: webView.url ?: site.url
-                val activeUrl = webView.url ?: site.url
-                val isMainPageError = isSameHost(failedUrl, activeUrl) || isSameHost(failedUrl, site.url)
-                if (!isMainPageError) {
-                    // Bad certificate on a third-party poster/CDN subresource: cancel it safely
-                    // without blanking the entire loaded page.
+                val failedUrl = error?.url?.takeIf { it.isNotBlank() } ?: pendingMainFrameUrl ?: webView.url ?: site.url
+                val decision = SslErrorPolicy.evaluate(
+                    failedUrl = failedUrl,
+                    siteUrl = site.url,
+                    activeWebViewUrl = webView.url,
+                    pendingMainFrameUrl = pendingMainFrameUrl,
+                    isBlockedAdOrTracker = AdTrackerBlocker.shouldBlock(failedUrl, site.url)
+                )
+                if (!decision.showErrorScreen) {
+                    // Bad certificate on an ad/tracker, static asset, or third-party subframe:
+                    // cancel it safely without blanking the loaded page.
                     return
                 }
                 swipeRefreshLayout.isRefreshing = false
                 lastFailedUrl = failedUrl
                 hasMainFrameError = true
-                val reasonRes = when (error?.primaryError) {
-                    SslError.SSL_EXPIRED -> R.string.webview_ssl_expired
-                    SslError.SSL_NOTYETVALID -> R.string.webview_ssl_not_yet_valid
-                    SslError.SSL_IDMISMATCH -> R.string.webview_ssl_id_mismatch
-                    SslError.SSL_UNTRUSTED -> R.string.webview_ssl_untrusted
-                    else -> R.string.webview_ssl_invalid
+                val kind = SslErrorPolicy.classifyErrorKind(
+                    hasUntrusted = error?.hasError(SslError.SSL_UNTRUSTED) == true,
+                    hasIdMismatch = error?.hasError(SslError.SSL_IDMISMATCH) == true,
+                    hasExpired = error?.hasError(SslError.SSL_EXPIRED) == true,
+                    hasNotYetValid = error?.hasError(SslError.SSL_NOTYETVALID) == true
+                )
+                val reasonRes = when (kind) {
+                    SslErrorPolicy.ErrorKind.EXPIRED -> R.string.webview_ssl_expired
+                    SslErrorPolicy.ErrorKind.NOT_YET_VALID -> R.string.webview_ssl_not_yet_valid
+                    SslErrorPolicy.ErrorKind.ID_MISMATCH -> R.string.webview_ssl_id_mismatch
+                    SslErrorPolicy.ErrorKind.UNTRUSTED -> R.string.webview_ssl_untrusted
+                    SslErrorPolicy.ErrorKind.INVALID -> R.string.webview_ssl_invalid
                 }
                 showErrorScreen(
                     isSsl = true,
                     isOffline = false,
+                    isUnexpectedRedirect = decision.isUnexpectedRedirect,
                     detail = context.getString(reasonRes),
                     url = failedUrl
                 )
@@ -297,15 +318,6 @@ class SiteWebViewTab(
         }
     }
 
-    private fun isSameHost(urlA: String?, urlB: String?): Boolean {
-        if (urlA.isNullOrBlank() || urlB.isNullOrBlank()) return false
-        return runCatching {
-            val hostA = java.net.URI(urlA).host?.lowercase()?.removePrefix("www.")
-            val hostB = java.net.URI(urlB).host?.lowercase()?.removePrefix("www.")
-            !hostA.isNullOrBlank() && hostA == hostB
-        }.getOrDefault(false)
-    }
-
     private fun handleNavigation(targetUrl: String, isMainFrame: Boolean): Boolean {
         return when (DomainPolicy.decide(site.url, targetUrl, isMainFrame)) {
             DomainPolicy.NavigationDecision.ALLOW_IN_WEBVIEW -> false
@@ -329,17 +341,61 @@ class SiteWebViewTab(
 
     private fun configureErrorOverlay() {
         errorBinding.btnRetryPage.setOnClickListener { retryLastFailedOrReload() }
+        errorBinding.btnBackOrHome.setOnClickListener { navigateBackOrHomeFromError() }
+        errorBinding.btnOpenBrowser.setOnClickListener {
+            val target = displayedErrorUrl ?: lastFailedUrl ?: site.url
+            callbacks.onOpenExternalUrl(target)
+        }
+    }
+
+    private fun navigateBackOrHomeFromError() {
+        hasMainFrameError = false
+        lastFailedUrl = null
+        displayedErrorUrl = null
+        errorBinding.root.isVisible = false
+        webView.isVisible = true
+        if (webView.canGoBack()) {
+            webView.goBack()
+        } else {
+            pendingMainFrameUrl = site.url
+            webView.loadUrl(site.url)
+        }
     }
 
     private fun showErrorScreen(
         isSsl: Boolean,
         isOffline: Boolean,
         detail: String,
-        url: String
+        url: String,
+        isUnexpectedRedirect: Boolean = false
     ) {
         webView.isVisible = false
         errorBinding.root.isVisible = true
+        displayedErrorUrl = url
         errorBinding.tvErrorUrl.text = url
+
+        val canNavigateBack = webView.canGoBack()
+        val differsFromHome = !SslErrorPolicy.isSamePageTarget(url, site.url)
+        val showBackOrHome = canNavigateBack || isUnexpectedRedirect || differsFromHome
+        errorBinding.btnBackOrHome.isVisible = showBackOrHome
+        errorBinding.btnBackOrHome.setText(
+            if (canNavigateBack) R.string.webview_go_back else R.string.webview_back_to_site
+        )
+        errorBinding.btnOpenBrowser.isVisible = isSsl || (!isOffline && url.startsWith("http", ignoreCase = true))
+
+        val primaryColor = ContextCompat.getColorStateList(context, R.color.brand_cyan)
+        val secondaryBg = ContextCompat.getColorStateList(context, R.color.surface_elevated)
+        val onPrimary = ContextCompat.getColor(context, R.color.brand_on_primary)
+        val textPrimary = ContextCompat.getColor(context, R.color.text_primary)
+        if (isUnexpectedRedirect && showBackOrHome) {
+            errorBinding.btnRetryPage.backgroundTintList = secondaryBg
+            errorBinding.btnRetryPage.setTextColor(textPrimary)
+            errorBinding.btnRetryPage.iconTint = ContextCompat.getColorStateList(context, R.color.text_primary)
+        } else {
+            errorBinding.btnRetryPage.backgroundTintList = primaryColor
+            errorBinding.btnRetryPage.setTextColor(onPrimary)
+            errorBinding.btnRetryPage.iconTint = ContextCompat.getColorStateList(context, R.color.brand_on_primary)
+        }
 
         when {
             isSsl -> {
@@ -348,8 +404,11 @@ class SiteWebViewTab(
                     ContextCompat.getColor(context, R.color.badge_default_amber)
                 )
                 errorBinding.tvErrorTitle.text = context.getString(R.string.webview_error_ssl_title)
-                errorBinding.tvErrorMessage.text =
+                errorBinding.tvErrorMessage.text = if (isUnexpectedRedirect) {
+                    context.getString(R.string.webview_error_ssl_redirect_message, detail)
+                } else {
                     context.getString(R.string.webview_error_ssl_message, detail)
+                }
             }
             isOffline -> {
                 errorBinding.ivErrorIcon.setImageResource(R.drawable.ic_wifi_off)
@@ -396,6 +455,7 @@ class SiteWebViewTab(
     }
 
     private fun loadInitialUrl() {
+        pendingMainFrameUrl = site.url
         webView.loadUrl(site.url)
     }
 
@@ -412,6 +472,7 @@ class SiteWebViewTab(
         }
         if (userAgentChanged || prevUrl != updated.url) {
             if (prevUrl != updated.url) {
+                pendingMainFrameUrl = updated.url
                 webView.loadUrl(updated.url)
             } else {
                 reload()
@@ -421,10 +482,12 @@ class SiteWebViewTab(
 
     fun reload() {
         hasMainFrameError = false
+        displayedErrorUrl = null
         errorBinding.root.isVisible = false
         webView.isVisible = true
         val target = lastFailedUrl ?: webView.url ?: site.url
         lastFailedUrl = null
+        pendingMainFrameUrl = target
         if (webView.url.isNullOrBlank() || target != webView.url) {
             webView.loadUrl(target)
         } else {
@@ -436,6 +499,8 @@ class SiteWebViewTab(
         val target = lastFailedUrl ?: webView.url ?: site.url
         hasMainFrameError = false
         lastFailedUrl = null
+        displayedErrorUrl = null
+        pendingMainFrameUrl = target
         errorBinding.root.isVisible = false
         webView.isVisible = true
         webView.loadUrl(target)
@@ -446,6 +511,7 @@ class SiteWebViewTab(
     fun goBack() {
         if (hasMainFrameError) {
             hasMainFrameError = false
+            displayedErrorUrl = null
             errorBinding.root.isVisible = false
             webView.isVisible = true
         }
