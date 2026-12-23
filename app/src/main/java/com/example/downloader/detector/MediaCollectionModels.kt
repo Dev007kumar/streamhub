@@ -24,6 +24,7 @@ enum class VideoAvailability(val label: String) {
 }
 
 enum class CollectionSort(val label: String) {
+    SIZE_DESC("Largest size"),
     NEWEST("Newest"),
     RESOLUTION("Resolution"),
     DURATION("Duration")
@@ -105,7 +106,10 @@ data class VideoFormatGroup(
 
     val bestWidth: Int get() = primaryVariant?.width ?: 0
     val bestHeight: Int get() = primaryVariant?.height ?: 0
-    val bestSizeBytes: Long get() = primaryVariant?.sizeBytes ?: -1L
+    val bestSizeBytes: Long
+        get() = primaryVariant?.sizeBytes?.takeIf { it > 0L }
+            ?: variants.maxOfOrNull { it.sizeBytes }?.takeIf { it > 0L }
+            ?: -1L
     val primaryFormat: String get() = primaryVariant?.formatLabel ?: "Unknown"
     val primaryUrl: String get() = primaryVariant?.url.orEmpty()
     val canDownload: Boolean get() = availability.canDownload && primaryVariant != null && !primaryVariant!!.isDrmProtected

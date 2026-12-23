@@ -157,7 +157,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
             android:minHeight="48dp"
-            android:text="@string/vd_sort_newest"
+            android:text="@string/vd_sort_size"
             android:textColor="@color/brand_cyan"
             android:textSize="11.5sp" />
     </LinearLayout>

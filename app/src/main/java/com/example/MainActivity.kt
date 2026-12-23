@@ -176,21 +176,13 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 launch {
-                    app.downloadManager.videoDetector.collectionsFlow.collect { groups ->
-                        val activeState = app.downloadManager.videoDetector.detectionState.value
-                        val count = groups.size
-                        val showPill = (count > 0 || activeState == com.example.downloader.detector.DetectionState.PAUSED) &&
-                            activeState != com.example.downloader.detector.DetectionState.DISABLED &&
-                            !isManagerVisible && customFullscreenView == null
-                        binding.btnDetectedMediaPill?.isVisible = showPill
-                        if (showPill) {
-                            binding.btnDetectedMediaPill?.text = when {
-                                activeState == com.example.downloader.detector.DetectionState.PAUSED ->
-                                    getString(R.string.vd_pill_paused)
-                                count == 1 -> getString(R.string.vd_pill_one)
-                                else -> getString(R.string.vd_pill_count_fmt, count)
-                            }
-                        }
+                    app.downloadManager.videoDetector.collectionsFlow.collect {
+                        updateDetectorControls()
+                    }
+                }
+                launch {
+                    app.downloadManager.videoDetector.detectionState.collect {
+                        updateDetectorControls()
                     }
                 }
             }
@@ -199,52 +191,121 @@ class MainActivity : AppCompatActivity() {
             startActivity(com.example.ui.downloads.DownloadsActivity.createIntent(this, openDetector = true))
         }
         binding.btnDetectedMediaPill?.setOnLongClickListener { anchor ->
-            val detector = app.downloadManager.videoDetector
-            val isPaused = detector.detectionState.value == com.example.downloader.detector.DetectionState.PAUSED
-            android.widget.PopupMenu(this, anchor).apply {
-                menu.add(0, 1, 0, R.string.vd_menu_open_panel)
-                menu.add(0, 2, 1, if (isPaused) R.string.vd_action_resume else R.string.vd_action_pause)
-                menu.add(0, 3, 2, R.string.vd_action_download_all)
-                menu.add(0, 4, 3, R.string.vd_action_clear)
-                menu.add(0, 5, 4, R.string.vd_action_disable)
-                setOnMenuItemClickListener { item ->
-                    when (item.itemId) {
-                        1 -> startActivity(com.example.ui.downloads.DownloadsActivity.createIntent(this@MainActivity, openDetector = true))
-                        2 -> if (isPaused) detector.resumeMonitoring() else detector.pauseMonitoring()
-                        3 -> lifecycleScope.launch {
-                            val conn = app.downloadManager.preferences.getSettings().connectionsPerDownload
-                            val supported = detector.collectionsFlow.value.filter { it.canDownload }
-                            supported.forEach { g ->
-                                val v = g.primaryVariant ?: return@forEach
-                                app.downloadManager.enqueue(
-                                    com.example.downloader.model.DownloadRequestSpec(
-                                        url = v.url,
-                                        fileName = com.example.downloader.network.HttpDownloadEngine.resolveFileName(v.url, null, v.mimeType),
-                                        mimeType = v.mimeType,
-                                        thumbnailUrl = g.thumbnailUrl,
-                                        connections = conn,
-                                        headers = v.referer?.let { mapOf("Referer" to it) }.orEmpty(),
-                                        cookies = v.cookies,
-                                        userAgent = v.userAgent,
-                                        protocol = when (v.kind) {
-                                            com.example.downloader.model.MediaKind.HLS_STREAM -> com.example.downloader.model.StreamProtocol.HLS
-                                            com.example.downloader.model.MediaKind.DASH_STREAM -> com.example.downloader.model.StreamProtocol.DASH
-                                            else -> com.example.downloader.model.StreamProtocol.HTTP
-                                        },
-                                        selectedQualityLabel = v.qualityBadge
-                                    )
-                                )
-                            }
-                            Snackbar.make(binding.root, getString(R.string.vd_queued_all_fmt, supported.size), Snackbar.LENGTH_SHORT).show()
-                        }
-                        4 -> detector.clearAll()
-                        5 -> detector.setEnabled(false)
-                    }
-                    true
-                }
-            }.show()
+            showDetectorQuickMenu(anchor)
             true
         }
+        val openDetectorClick = View.OnClickListener {
+            startActivity(com.example.ui.downloads.DownloadsActivity.createIntent(this, openDetector = true))
+        }
+        val openDetectorLongClick = View.OnLongClickListener { anchor ->
+            showDetectorQuickMenu(anchor)
+            true
+        }
+        binding.btnOpenDetectorBar?.setOnClickListener(openDetectorClick)
+        binding.btnOpenDetectorBar?.setOnLongClickListener(openDetectorLongClick)
+        binding.btnRailOpenDetector?.setOnClickListener(openDetectorClick)
+        binding.btnRailOpenDetector?.setOnLongClickListener(openDetectorLongClick)
+    }
+
+    private fun updateDetectorControls() {
+        val app = application as SiteHubApp
+        val activeState = app.downloadManager.videoDetector.detectionState.value
+        val count = app.downloadManager.videoDetector.collectionsFlow.value.size
+        val showPill = (count > 0 || activeState == com.example.downloader.detector.DetectionState.PAUSED) &&
+            activeState != com.example.downloader.detector.DetectionState.DISABLED &&
+            !isManagerVisible && customFullscreenView == null
+        binding.btnDetectedMediaPill?.isVisible = showPill
+        if (showPill) {
+            binding.btnDetectedMediaPill?.text = when {
+                activeState == com.example.downloader.detector.DetectionState.PAUSED ->
+                    getString(R.string.vd_pill_paused)
+                count == 1 -> getString(R.string.vd_pill_one)
+                else -> getString(R.string.vd_pill_count_fmt, count)
+            }
+        }
+
+        val tintColor = ContextCompat.getColor(
+            this,
+            when {
+                activeState == com.example.downloader.detector.DetectionState.PAUSED -> R.color.badge_default_amber
+                activeState == com.example.downloader.detector.DetectionState.DISABLED -> R.color.text_muted
+                count > 0 -> R.color.brand_cyan
+                else -> R.color.text_secondary
+            }
+        )
+        val labelText = when {
+            count > 0 -> "${getString(R.string.nav_detector_short)} ($count)"
+            else -> getString(R.string.nav_detector_short)
+        }
+        binding.ivDetectorBarIcon?.setColorFilter(tintColor)
+        binding.tvDetectorBarLabel?.setTextColor(tintColor)
+        binding.tvDetectorBarLabel?.text = labelText
+        binding.ivRailDetectorIcon?.setColorFilter(tintColor)
+        binding.tvRailDetectorLabel?.setTextColor(tintColor)
+        binding.tvRailDetectorLabel?.text = labelText
+    }
+
+    private fun showDetectorQuickMenu(anchor: View) {
+        val app = application as SiteHubApp
+        val detector = app.downloadManager.videoDetector
+        val state = detector.detectionState.value
+        val isPaused = state == com.example.downloader.detector.DetectionState.PAUSED
+        val isDisabled = state == com.example.downloader.detector.DetectionState.DISABLED
+        android.widget.PopupMenu(this, anchor).apply {
+            menu.add(0, 1, 0, R.string.vd_menu_open_panel)
+            menu.add(0, 6, 1, R.string.vd_menu_open_downloads)
+            menu.add(
+                0,
+                2,
+                2,
+                when {
+                    isDisabled -> R.string.vd_action_enable
+                    isPaused -> R.string.vd_action_resume
+                    else -> R.string.vd_action_pause
+                }
+            )
+            menu.add(0, 3, 3, R.string.vd_action_download_all)
+            menu.add(0, 4, 4, R.string.vd_action_clear)
+            if (!isDisabled) {
+                menu.add(0, 5, 5, R.string.vd_action_disable)
+            }
+            setOnMenuItemClickListener { item ->
+                when (item.itemId) {
+                    1 -> startActivity(com.example.ui.downloads.DownloadsActivity.createIntent(this@MainActivity, openDetector = true))
+                    6 -> startActivity(com.example.ui.downloads.DownloadsActivity.createIntent(this@MainActivity, openDetector = false))
+                    2 -> if (isPaused || isDisabled) detector.resumeMonitoring() else detector.pauseMonitoring()
+                    3 -> lifecycleScope.launch {
+                        val conn = app.downloadManager.preferences.getSettings().connectionsPerDownload
+                        val supported = detector.collectionsFlow.value.filter { it.canDownload }
+                        supported.forEach { g ->
+                            val v = g.primaryVariant ?: return@forEach
+                            app.downloadManager.enqueue(
+                                com.example.downloader.model.DownloadRequestSpec(
+                                    url = v.url,
+                                    fileName = com.example.downloader.network.HttpDownloadEngine.resolveFileName(v.url, null, v.mimeType),
+                                    mimeType = v.mimeType,
+                                    thumbnailUrl = g.thumbnailUrl,
+                                    connections = conn,
+                                    headers = v.referer?.let { mapOf("Referer" to it) }.orEmpty(),
+                                    cookies = v.cookies,
+                                    userAgent = v.userAgent,
+                                    protocol = when (v.kind) {
+                                        com.example.downloader.model.MediaKind.HLS_STREAM -> com.example.downloader.model.StreamProtocol.HLS
+                                        com.example.downloader.model.MediaKind.DASH_STREAM -> com.example.downloader.model.StreamProtocol.DASH
+                                        else -> com.example.downloader.model.StreamProtocol.HTTP
+                                    },
+                                    selectedQualityLabel = v.qualityBadge
+                                )
+                            )
+                        }
+                        Snackbar.make(binding.root, getString(R.string.vd_queued_all_fmt, supported.size), Snackbar.LENGTH_SHORT).show()
+                    }
+                    4 -> detector.clearAll()
+                    5 -> detector.setEnabled(false)
+                }
+                true
+            }
+        }.show()
     }
 
     private fun shouldUseNavRail(config: Configuration = resources.configuration): Boolean {
@@ -645,8 +706,7 @@ class MainActivity : AppCompatActivity() {
         binding.navHostFragment.isVisible = false
         binding.emptySitesState.isVisible = false
         binding.webViewHost.isVisible = true
-        val detectedCount = (application as SiteHubApp).downloadManager.videoDetector.collectionsFlow.value.size
-        binding.btnDetectedMediaPill?.isVisible = detectedCount > 0 && customFullscreenView == null
+        updateDetectorControls()
 
         val tab = webViewManager.showSite(site)
         updateProgressBar(tab.progress)
@@ -711,6 +771,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun showTabContextDialog(site: Site) {
         val options = buildList {
+            add(getString(R.string.tab_action_detector))
+            add(getString(R.string.tab_action_downloads))
             add(getString(R.string.tab_action_reload))
             add(getString(R.string.tab_action_edit))
             add(getString(R.string.settings_sheet_title))
@@ -722,6 +784,12 @@ class MainActivity : AppCompatActivity() {
             .setTitle(site.name)
             .setItems(options) { _, which ->
                 when (options[which]) {
+                    getString(R.string.tab_action_detector) -> {
+                        startActivity(com.example.ui.downloads.DownloadsActivity.createIntent(this, openDetector = true))
+                    }
+                    getString(R.string.tab_action_downloads) -> {
+                        startActivity(com.example.ui.downloads.DownloadsActivity.createIntent(this, openDetector = false))
+                    }
                     getString(R.string.tab_action_reload) -> {
                         if (isManagerVisible || selectedSiteId != site.id) selectSiteTab(site)
                         webViewManager.reloadSite(site)

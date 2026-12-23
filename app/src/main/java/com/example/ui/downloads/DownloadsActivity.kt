@@ -79,7 +79,7 @@ class DownloadsActivity : AppCompatActivity() {
     private var detectorSearchQuery: String = ""
     private var detectorFormatFilter: FormatFilter = FormatFilter.ALL
     private var detectorAvailFilter: AvailabilityFilter = AvailabilityFilter.ALL
-    private var detectorSort: CollectionSort = CollectionSort.NEWEST
+    private var detectorSort: CollectionSort = CollectionSort.SIZE_DESC
     private var detectorState: DetectionState = DetectionState.ACTIVE
     private var isUpdatingSelectAllCheckbox: Boolean = false
 
@@ -229,13 +229,15 @@ class DownloadsActivity : AppCompatActivity() {
 
         dh.btnSortDetected.setOnClickListener { anchor ->
             PopupMenu(this, anchor).apply {
-                menu.add(0, CollectionSort.NEWEST.ordinal, 0, R.string.vd_sort_newest)
-                menu.add(0, CollectionSort.RESOLUTION.ordinal, 1, R.string.vd_sort_resolution)
-                menu.add(0, CollectionSort.DURATION.ordinal, 2, R.string.vd_sort_duration)
+                menu.add(0, CollectionSort.SIZE_DESC.ordinal, 0, R.string.vd_sort_size)
+                menu.add(0, CollectionSort.NEWEST.ordinal, 1, R.string.vd_sort_newest)
+                menu.add(0, CollectionSort.RESOLUTION.ordinal, 2, R.string.vd_sort_resolution)
+                menu.add(0, CollectionSort.DURATION.ordinal, 3, R.string.vd_sort_duration)
                 setOnMenuItemClickListener { item ->
                     detectorSort = CollectionSort.entries[item.itemId]
                     dh.btnSortDetected.setText(
                         when (detectorSort) {
+                            CollectionSort.SIZE_DESC -> R.string.vd_sort_size
                             CollectionSort.NEWEST -> R.string.vd_sort_newest
                             CollectionSort.RESOLUTION -> R.string.vd_sort_resolution
                             CollectionSort.DURATION -> R.string.vd_sort_duration

@@ -546,6 +546,11 @@ class VideoDetectionEngine(
         }
 
         return when (sort) {
+            CollectionSort.SIZE_DESC -> filtered.sortedWith(
+                compareByDescending<VideoFormatGroup> { if (it.bestSizeBytes > 0L) it.bestSizeBytes else -1L }
+                    .thenByDescending { it.bestHeight }
+                    .thenByDescending { it.detectedAtMs }
+            )
             CollectionSort.NEWEST -> filtered.sortedByDescending { it.detectedAtMs }
             CollectionSort.RESOLUTION -> filtered.sortedWith(
                 compareByDescending<VideoFormatGroup> { it.bestHeight }

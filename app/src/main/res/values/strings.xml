@@ -403,6 +403,7 @@
     <string name="vd_scope_current_page">This page</string>
     <string name="vd_scope_all_pages">All pages</string>
     <string name="vd_search_hint">Search detected video title or URL…</string>
+    <string name="vd_sort_size">Sort: Largest</string>
     <string name="vd_sort_newest">Sort: Newest</string>
     <string name="vd_sort_resolution">Sort: Resolution</string>
     <string name="vd_sort_duration">Sort: Duration</string>
@@ -419,4 +420,10 @@
     <string name="vd_stats_fmt">Total: %1$d • Downloadable: %2$d • Downloading: %3$d</string>
     <string name="vd_no_matches_title">No matching videos</string>
     <string name="vd_no_matches_subtitle">Try clearing your search, format, or page filter.</string>
+    <string name="nav_detector_short">Detect</string>
+    <string name="cd_open_detector">Open Video Detector and Download Manager</string>
+    <string name="tab_action_detector">Detected Videos</string>
+    <string name="tab_action_downloads">Download Manager</string>
+    <string name="vd_menu_open_downloads">Open Download Manager</string>
+    <string name="vd_action_enable">Enable detector</string>
 </resources>

@@ -214,4 +214,37 @@ class MultiVideoCollectionTest {
         assertEquals(1, remaining.size)
         assertEquals("V3", remaining.first().title)
     }
+
+    @Test
+    fun sortsDetectedVideosFromMaxToMinSizeWithUnknownLast() {
+        val page = "https://sizes.example.org"
+        engine.registerCandidate("https://cdn.example.org/small.mp4", pageUrl = page, title = "Small 5MB", height = 480)
+        engine.registerCandidate("https://cdn.example.org/large.mp4", pageUrl = page, title = "Large 500MB", height = 1080)
+        engine.registerCandidate("https://cdn.example.org/unknown.mp4", pageUrl = page, title = "Unknown Size", height = 720)
+        engine.registerCandidate("https://cdn.example.org/medium.mp4", pageUrl = page, title = "Medium 50MB", height = 720)
+
+        val groups = engine.collectionsFlow.value.map { g ->
+            val sz = when (g.title) {
+                "Small 5MB" -> 5L * 1024 * 1024
+                "Medium 50MB" -> 50L * 1024 * 1024
+                "Large 500MB" -> 500L * 1024 * 1024
+                else -> -1L
+            }
+            g.copy(variants = g.variants.map { it.copy(sizeBytes = sz) })
+        }
+
+        val sorted = engine.filterAndSort(
+            groups = groups,
+            pageUrlFilter = null,
+            searchQuery = "",
+            formatFilter = FormatFilter.ALL,
+            availabilityFilter = AvailabilityFilter.ALL,
+            sort = CollectionSort.SIZE_DESC
+        )
+
+        assertEquals(
+            listOf("Large 500MB", "Medium 50MB", "Small 5MB", "Unknown Size"),
+            sorted.map { it.title }
+        )
+    }
 }

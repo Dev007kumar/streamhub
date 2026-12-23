@@ -48,6 +48,38 @@
                 android:background="@color/divider_subtle" />
 
             <LinearLayout
+                android:id="@+id/btnRailOpenDetector"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:contentDescription="@string/cd_open_detector"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="@dimen/touch_target_min"
+                android:orientation="vertical"
+                android:paddingVertical="6dp">
+
+                <ImageView
+                    android:id="@+id/ivRailDetectorIcon"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_download"
+                    app:tint="@color/text_muted" />
+
+                <TextView
+                    android:id="@+id/tvRailDetectorLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:maxLines="1"
+                    android:text="@string/nav_detector_short"
+                    android:textColor="@color/text_muted"
+                    android:textSize="@dimen/text_nav_label" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:id="@+id/btnRailOpenSiteManager"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -262,6 +294,37 @@
                 android:layout_width="1dp"
                 android:layout_height="32dp"
                 android:background="@color/divider_subtle" />
+
+            <LinearLayout
+                android:id="@+id/btnOpenDetectorBar"
+                android:layout_width="56dp"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:contentDescription="@string/cd_open_detector"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="@dimen/bottom_bar_height"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:id="@+id/ivDetectorBarIcon"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_download"
+                    app:tint="@color/text_muted" />
+
+                <TextView
+                    android:id="@+id/tvDetectorBarLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:maxLines="1"
+                    android:text="@string/nav_detector_short"
+                    android:textColor="@color/text_muted"
+                    android:textSize="@dimen/text_nav_label" />
+            </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/btnOpenSiteManager"
