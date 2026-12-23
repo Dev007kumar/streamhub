@@ -277,4 +277,146 @@
     <string name="network_data_saver">Data saver on mobile data</string>
     <string name="network_data_saver_desc">Prefer cached pages when on metered cellular networks</string>
     <string name="network_reconnected_retrying">Back online — reloading offline tab</string>
+
+    <!-- Advanced Download Manager & Video Detector -->
+    <string name="dl_manager_title">Download Manager</string>
+    <string name="dl_manager_subtitle_idle">Multi-connection • HLS &amp; DASH ready</string>
+    <string name="dl_fab_add">Add URL</string>
+    <string name="dl_cd_add">Add download URL</string>
+    <string name="dl_cd_more">More download options</string>
+    <string name="dl_cd_paste">Paste URL</string>
+    <string name="dl_cd_pause">Pause download</string>
+    <string name="dl_cd_resume">Resume download</string>
+    <string name="dl_cd_retry">Retry download</string>
+    <string name="dl_cd_cancel">Cancel download</string>
+    <string name="dl_cd_open">Open file</string>
+    <string name="dl_cd_folder">Open folder</string>
+    <string name="dl_cd_pause_resume">Pause or resume download</string>
+    <string name="dl_cd_open_detector">Open detected media panel</string>
+
+    <string name="dl_analytics_live_speed">LIVE SPEED</string>
+    <string name="dl_analytics_avg_peak_fmt">Avg %1$s • Peak %2$s</string>
+    <string name="dl_analytics_eta_fmt">ETA %1$s</string>
+    <string name="dl_analytics_remaining_fmt">Left %1$s</string>
+    <string name="dl_kpi_active_fmt">%1$d Active</string>
+    <string name="dl_kpi_queued_fmt">%1$d Queued</string>
+    <string name="dl_kpi_done_fmt">%1$d Done</string>
+    <string name="dl_kpi_failed_fmt">%1$d Failed</string>
+
+    <string name="dl_tab_all">All</string>
+    <string name="dl_tab_active">Active</string>
+    <string name="dl_tab_queue">Queue</string>
+    <string name="dl_tab_completed">Completed</string>
+    <string name="dl_tab_failed">Failed</string>
+    <string name="dl_tab_detector">Detector</string>
+    <string name="dl_tab_settings">Settings</string>
+
+    <string name="dl_search_hint">Search filename or URL…</string>
+    <string name="dl_action_pause_all">Pause all</string>
+    <string name="dl_action_resume_all">Resume all</string>
+    <string name="dl_action_clear_history">Clear history</string>
+    <string name="dl_action_clear_detected">Clear detected media</string>
+    <string name="dl_action_verify_sha">Verify SHA-256</string>
+    <string name="dl_action_export_public">Export to Downloads</string>
+    <string name="dl_paused_all">Paused all active downloads</string>
+    <string name="dl_resumed_all">Resumed queued downloads</string>
+    <string name="dl_history_cleared">Cleared completed &amp; failed history</string>
+    <string name="dl_detected_cleared">Cleared detected media list</string>
+    <string name="dl_added_to_queue">Added to download queue</string>
+    <string name="dl_sha_verified">SHA-256 integrity verified</string>
+    <string name="dl_waiting_wifi">Waiting for Wi-Fi network</string>
+    <string name="dl_file_missing">Downloaded file is missing from storage</string>
+    <string name="dl_folder_path_fmt">Saved in: %1$s</string>
+    <string name="dl_delete_record_only">Record only</string>
+    <string name="dl_exported_ok">Exported to public Downloads/SiteHub</string>
+    <string name="dl_exported_fail">Could not export file</string>
+    <string name="dl_duplicate_detected">Already in list: %1$s</string>
+    <string name="dl_duplicate_add_anyway">Add anyway</string>
+    <string name="dl_clipboard_detected">Media URL detected in clipboard</string>
+
+    <string name="dl_detected_pill">Media</string>
+    <string name="dl_detected_pill_fmt">%1$d media</string>
+    <string name="dl_detector_empty_title">No media detected yet</string>
+    <string name="dl_detector_empty_subtitle">Browse a supported site and play a video or audio file to detect downloadable links automatically.</string>
+    <string name="dl_detector_inspect">Qualities</string>
+    <string name="dl_detector_play">Play</string>
+    <string name="dl_detector_download">Download</string>
+    <string name="dl_detector_inspecting">Inspecting stream manifest…</string>
+    <string name="dl_detector_drm_title">Protected media</string>
+    <string name="dl_detector_drm_notice">DRM-protected or encrypted stream — SiteHub does not bypass access controls.</string>
+
+    <string name="dl_add_dialog_title">New Download</string>
+    <string name="dl_add_url_hint">Download URL (HTTP, HLS .m3u8, DASH .mpd)</string>
+    <string name="dl_add_filename_hint">Custom filename (optional)</string>
+    <string name="dl_add_paste">Paste</string>
+    <string name="dl_add_probe">Inspect</string>
+    <string name="dl_add_connections_label">Parallel connections</string>
+    <string name="dl_add_connections_fmt">Parallel connections: %1$d</string>
+    <string name="dl_add_wifi_only">Download on Wi-Fi only</string>
+    <string name="dl_add_advanced_toggle">Advanced options (headers, cookies, speed limit, SHA-256)</string>
+    <string name="dl_add_speed_limit_hint">Speed limit KB/s (0 = unlimited)</string>
+    <string name="dl_add_delay_min_hint">Schedule delay in minutes (0 = now)</string>
+    <string name="dl_add_cookies_hint">Cookies (optional)</string>
+    <string name="dl_add_headers_hint">Custom headers (Key: Value per line)</string>
+    <string name="dl_add_ua_hint">Custom User-Agent (optional)</string>
+    <string name="dl_add_sha256_hint">Expected SHA-256 checksum (optional)</string>
+    <string name="dl_add_start">Start</string>
+
+    <string name="dl_settings_engine_title">ENGINE &amp; QUEUE</string>
+    <string name="dl_settings_max_sim_fmt">Max simultaneous downloads: %1$d</string>
+    <string name="dl_settings_conn_fmt">Default connections per file: %1$d</string>
+    <string name="dl_settings_global_limit_hint">Global speed limit KB/s (0 = unlimited)</string>
+    <string name="dl_settings_folder_hint">Download subfolder name</string>
+    <string name="dl_settings_ua_hint">Default User-Agent (optional)</string>
+    <string name="dl_settings_auto_sha">Compute SHA-256 on completion</string>
+    <string name="dl_settings_wifi_scheduled">Run scheduled downloads on Wi-Fi only</string>
+    <string name="dl_settings_clipboard">Detect media URLs from clipboard</string>
+    <string name="dl_settings_intercept">Intercept browser downloads in engine</string>
+    <string name="dl_settings_proxy_title">PROXY CONFIGURATION</string>
+    <string name="dl_settings_proxy_enable">Use proxy for downloads</string>
+    <string name="dl_settings_proxy_host">Host / IP</string>
+    <string name="dl_settings_proxy_port">Port</string>
+    <string name="dl_settings_proxy_socks">Use SOCKS proxy instead of HTTP</string>
+    <string name="dl_settings_save">Save settings</string>
+    <string name="dl_settings_saved">Download settings saved</string>
+
+    <string name="dl_notif_channel_name">Active Downloads</string>
+    <string name="dl_notif_channel_desc">Shows live progress and speed for active SiteHub downloads</string>
+    <string name="dl_notif_preparing">Preparing download…</string>
+    <string name="dl_notif_starting">Connecting to server</string>
+    <string name="dl_notif_active_multi">%1$d active downloads</string>
+
+    <!-- Multi-Video Detection & Collection System -->
+    <string name="vd_panel_title">Detected Videos</string>
+    <string name="vd_pill_paused">Detector paused</string>
+    <string name="vd_pill_one">Video Detector: 1 video found</string>
+    <string name="vd_pill_count_fmt">Video Detector: %1$d videos found</string>
+    <string name="vd_menu_open_panel">Open Detected Videos</string>
+    <string name="vd_action_pause">Pause</string>
+    <string name="vd_action_resume">Resume</string>
+    <string name="vd_action_download_all">Download all videos</string>
+    <string name="vd_action_dl_all_short">Download all</string>
+    <string name="vd_action_clear">Clear collection</string>
+    <string name="vd_action_disable">Disable detector</string>
+    <string name="vd_queued_all_fmt">Queued %1$d video(s) for download</string>
+    <string name="vd_webview_limit_note">Uses DOM, script hints &amp; supported WebView network APIs (some requests are hidden by WebView).</string>
+    <string name="vd_scope_current_page">This page</string>
+    <string name="vd_scope_all_pages">All pages</string>
+    <string name="vd_search_hint">Search detected video title or URL…</string>
+    <string name="vd_sort_newest">Sort: Newest</string>
+    <string name="vd_sort_resolution">Sort: Resolution</string>
+    <string name="vd_sort_duration">Sort: Duration</string>
+    <string name="vd_select_all">Select all</string>
+    <string name="vd_avail_all">All status</string>
+    <string name="vd_avail_downloadable">Downloadable</string>
+    <string name="vd_avail_restricted">Restricted</string>
+    <string name="vd_download_selected">Download sel.</string>
+    <string name="vd_remove_selected">Remove sel.</string>
+    <string name="vd_cd_select">Select video</string>
+    <string name="vd_cd_thumbnail">Video thumbnail</string>
+    <string name="vd_cd_copy_url">Copy video URL</string>
+    <string name="vd_url_copied">Video URL copied to clipboard</string>
+    <string name="vd_stats_fmt">Total: %1$d • Downloadable: %2$d • Downloading: %3$d</string>
+    <string name="vd_no_matches_title">No matching videos</string>
+    <string name="vd_no_matches_subtitle">Try clearing your search, format, or page filter.</string>
 </resources>

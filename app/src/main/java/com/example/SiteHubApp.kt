@@ -81,6 +81,22 @@ class SiteHubApp : Application() {
         )
     }
 
+    val downloadDatabase: com.example.downloader.data.DownloadDatabase by lazy {
+        com.example.downloader.data.DownloadDatabase.getInstance(this)
+    }
+    val downloadPreferences: com.example.downloader.data.DownloadPreferences by lazy {
+        com.example.downloader.data.DownloadPreferences(this)
+    }
+    val downloadManager: com.example.downloader.engine.SiteHubDownloadManager by lazy {
+        com.example.downloader.engine.SiteHubDownloadManager(
+            context = this,
+            okHttpClient = okHttpClient,
+            dao = downloadDatabase.downloadDao(),
+            preferences = downloadPreferences,
+            networkMonitor = networkMonitor
+        )
+    }
+
     fun flushNetworkCaches() {
         cloudflareDohResolver.clearCache()
         runCatching { okHttpClient.connectionPool.evictAll() }
@@ -118,6 +134,7 @@ class SiteHubApp : Application() {
         }
 
         com.example.util.FaviconDecoder.configure(okHttpClient, faviconCache)
+        com.example.ui.downloads.VideoThumbnailLoader.configure(okHttpClient)
 
         appScope.launch {
             filterListRepository.loadCachedLists()

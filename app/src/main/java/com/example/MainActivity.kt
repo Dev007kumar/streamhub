@@ -175,7 +175,75 @@ class MainActivity : AppCompatActivity() {
                         webViewManager.applyDataSaverMode(saverEnabled && status.isMetered)
                     }
                 }
+                launch {
+                    app.downloadManager.videoDetector.collectionsFlow.collect { groups ->
+                        val activeState = app.downloadManager.videoDetector.detectionState.value
+                        val count = groups.size
+                        val showPill = (count > 0 || activeState == com.example.downloader.detector.DetectionState.PAUSED) &&
+                            activeState != com.example.downloader.detector.DetectionState.DISABLED &&
+                            !isManagerVisible && customFullscreenView == null
+                        binding.btnDetectedMediaPill?.isVisible = showPill
+                        if (showPill) {
+                            binding.btnDetectedMediaPill?.text = when {
+                                activeState == com.example.downloader.detector.DetectionState.PAUSED ->
+                                    getString(R.string.vd_pill_paused)
+                                count == 1 -> getString(R.string.vd_pill_one)
+                                else -> getString(R.string.vd_pill_count_fmt, count)
+                            }
+                        }
+                    }
+                }
             }
+        }
+        binding.btnDetectedMediaPill?.setOnClickListener {
+            startActivity(com.example.ui.downloads.DownloadsActivity.createIntent(this, openDetector = true))
+        }
+        binding.btnDetectedMediaPill?.setOnLongClickListener { anchor ->
+            val detector = app.downloadManager.videoDetector
+            val isPaused = detector.detectionState.value == com.example.downloader.detector.DetectionState.PAUSED
+            android.widget.PopupMenu(this, anchor).apply {
+                menu.add(0, 1, 0, R.string.vd_menu_open_panel)
+                menu.add(0, 2, 1, if (isPaused) R.string.vd_action_resume else R.string.vd_action_pause)
+                menu.add(0, 3, 2, R.string.vd_action_download_all)
+                menu.add(0, 4, 3, R.string.vd_action_clear)
+                menu.add(0, 5, 4, R.string.vd_action_disable)
+                setOnMenuItemClickListener { item ->
+                    when (item.itemId) {
+                        1 -> startActivity(com.example.ui.downloads.DownloadsActivity.createIntent(this@MainActivity, openDetector = true))
+                        2 -> if (isPaused) detector.resumeMonitoring() else detector.pauseMonitoring()
+                        3 -> lifecycleScope.launch {
+                            val conn = app.downloadManager.preferences.getSettings().connectionsPerDownload
+                            val supported = detector.collectionsFlow.value.filter { it.canDownload }
+                            supported.forEach { g ->
+                                val v = g.primaryVariant ?: return@forEach
+                                app.downloadManager.enqueue(
+                                    com.example.downloader.model.DownloadRequestSpec(
+                                        url = v.url,
+                                        fileName = com.example.downloader.network.HttpDownloadEngine.resolveFileName(v.url, null, v.mimeType),
+                                        mimeType = v.mimeType,
+                                        thumbnailUrl = g.thumbnailUrl,
+                                        connections = conn,
+                                        headers = v.referer?.let { mapOf("Referer" to it) }.orEmpty(),
+                                        cookies = v.cookies,
+                                        userAgent = v.userAgent,
+                                        protocol = when (v.kind) {
+                                            com.example.downloader.model.MediaKind.HLS_STREAM -> com.example.downloader.model.StreamProtocol.HLS
+                                            com.example.downloader.model.MediaKind.DASH_STREAM -> com.example.downloader.model.StreamProtocol.DASH
+                                            else -> com.example.downloader.model.StreamProtocol.HTTP
+                                        },
+                                        selectedQualityLabel = v.qualityBadge
+                                    )
+                                )
+                            }
+                            Snackbar.make(binding.root, getString(R.string.vd_queued_all_fmt, supported.size), Snackbar.LENGTH_SHORT).show()
+                        }
+                        4 -> detector.clearAll()
+                        5 -> detector.setEnabled(false)
+                    }
+                    true
+                }
+            }.show()
+            true
         }
     }
 
@@ -577,6 +645,8 @@ class MainActivity : AppCompatActivity() {
         binding.navHostFragment.isVisible = false
         binding.emptySitesState.isVisible = false
         binding.webViewHost.isVisible = true
+        val detectedCount = (application as SiteHubApp).downloadManager.videoDetector.collectionsFlow.value.size
+        binding.btnDetectedMediaPill?.isVisible = detectedCount > 0 && customFullscreenView == null
 
         val tab = webViewManager.showSite(site)
         updateProgressBar(tab.progress)
@@ -588,6 +658,7 @@ class MainActivity : AppCompatActivity() {
         webViewManager.hideAll()
         binding.emptySitesState.isVisible = false
         binding.webProgressBar.isVisible = false
+        binding.btnDetectedMediaPill?.isVisible = false
         binding.navHostFragment.isVisible = true
 
         val args = pendingSharedUrl?.let {
@@ -898,20 +969,48 @@ class MainActivity : AppCompatActivity() {
         contentDisposition: String?,
         mimeType: String?
     ) {
-        when (val result = DownloadHelper.enqueueDownload(this, url, userAgent, contentDisposition, mimeType)) {
-            is DownloadHelper.DownloadResult.Started -> {
+        val app = application as SiteHubApp
+        lifecycleScope.launch {
+            val settings = app.downloadManager.preferences.getSettings()
+            if (settings.browserInterceptionEnabled && (url.startsWith("http://") || url.startsWith("https://"))) {
+                val fileName = com.example.downloader.network.HttpDownloadEngine.resolveFileName(
+                    url, contentDisposition, mimeType
+                )
+                val cookies = runCatching { android.webkit.CookieManager.getInstance().getCookie(url) }.getOrNull()
+                app.downloadManager.enqueue(
+                    com.example.downloader.model.DownloadRequestSpec(
+                        url = url,
+                        fileName = fileName,
+                        mimeType = mimeType,
+                        connections = settings.connectionsPerDownload,
+                        cookies = cookies,
+                        userAgent = userAgent
+                    )
+                )
                 Snackbar.make(
                     binding.root,
-                    getString(R.string.webview_download_started, result.fileName),
-                    Snackbar.LENGTH_SHORT
-                ).show()
-            }
-            is DownloadHelper.DownloadResult.Failed -> {
-                Snackbar.make(
-                    binding.root,
-                    getString(R.string.webview_download_failed, result.reason),
+                    getString(R.string.webview_download_started, fileName),
                     Snackbar.LENGTH_LONG
-                ).show()
+                ).setAction(R.string.downloads_title) {
+                    startActivity(com.example.ui.downloads.DownloadsActivity.createIntent(this@MainActivity))
+                }.show()
+                return@launch
+            }
+            when (val result = DownloadHelper.enqueueDownload(this@MainActivity, url, userAgent, contentDisposition, mimeType)) {
+                is DownloadHelper.DownloadResult.Started -> {
+                    Snackbar.make(
+                        binding.root,
+                        getString(R.string.webview_download_started, result.fileName),
+                        Snackbar.LENGTH_SHORT
+                    ).show()
+                }
+                is DownloadHelper.DownloadResult.Failed -> {
+                    Snackbar.make(
+                        binding.root,
+                        getString(R.string.webview_download_failed, result.reason),
+                        Snackbar.LENGTH_LONG
+                    ).show()
+                }
             }
         }
     }

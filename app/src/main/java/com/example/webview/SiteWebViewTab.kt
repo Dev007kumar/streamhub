@@ -125,6 +125,34 @@ class SiteWebViewTab(
         }
     )
 
+    private val videoDetectorBridge = com.example.downloader.detector.VideoDetectorBridge(
+        onPageNavigated = { newUrl ->
+            val app = context.applicationContext as? com.example.SiteHubApp ?: return@VideoDetectorBridge
+            app.downloadManager.videoDetector.setActivePageUrl(site.id, newUrl)
+        },
+        onMediaDetectedJson = { payloadJson ->
+            val payload = com.example.downloader.detector.VideoDetectorBridge.parsePayload(payloadJson) ?: return@VideoDetectorBridge
+            val app = context.applicationContext as? com.example.SiteHubApp ?: return@VideoDetectorBridge
+            val cookies = runCatching { CookieManager.getInstance().getCookie(payload.url) }.getOrNull()
+            val ua = runCatching { webView.settings.userAgentString }.getOrNull()
+            app.downloadManager.videoDetector.registerCandidate(
+                url = payload.url,
+                pageUrl = payload.pageUrl,
+                title = payload.title,
+                mimeType = payload.mimeType,
+                thumbnailUrl = payload.thumbnailUrl,
+                durationMs = payload.durationMs,
+                width = payload.width,
+                height = payload.height,
+                cookies = cookies,
+                userAgent = ua,
+                subtitleTracks = payload.subtitles,
+                isDrmHint = payload.isDrmHint,
+                sourceKind = payload.sourceKind
+            )
+        }
+    )
+
     init {
         rootContainer.addView(swipeRefreshLayout)
         rootContainer.addView(errorBinding.root)
@@ -140,6 +168,10 @@ class SiteWebViewTab(
         updateKeepScreenOn()
         webView.addJavascriptInterface(mediaDetector, MediaPlaybackDetector.JS_INTERFACE_NAME)
         webView.addJavascriptInterface(nativePlayerBridge, NativePlayerBridge.JS_INTERFACE_NAME)
+        webView.addJavascriptInterface(
+            videoDetectorBridge,
+            com.example.downloader.detector.VideoDetectorBridge.JS_INTERFACE_NAME
+        )
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
@@ -168,6 +200,8 @@ class SiteWebViewTab(
                     displayedErrorUrl = null
                     errorBinding.root.isVisible = false
                     webView.isVisible = true
+                    (context.applicationContext as? com.example.SiteHubApp)
+                        ?.downloadManager?.videoDetector?.setActivePageUrl(site.id, url)
                 }
                 progress = 5
                 callbacks.onProgressChanged(site.id, progress)
@@ -184,16 +218,28 @@ class SiteWebViewTab(
                 progress = 100
                 callbacks.onProgressChanged(site.id, 100)
                 CookieManager.getInstance().flush()
+                val app = context.applicationContext as? com.example.SiteHubApp
+                val isPaused = app?.downloadManager?.videoDetector?.isMonitoringActive() == false
+                if (url != null) {
+                    app?.downloadManager?.videoDetector?.setActivePageUrl(site.id, url)
+                }
                 view?.let {
                     mediaDetector.injectInto(it)
+                    videoDetectorBridge.injectInto(it, isPaused = isPaused)
                     CosmeticShieldScript.injectInto(it, site.settings.blockAds, site.settings.blockPopups)
                 }
             }
 
             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
+                val app = context.applicationContext as? com.example.SiteHubApp
+                val isPaused = app?.downloadManager?.videoDetector?.isMonitoringActive() == false
+                if (url != null) {
+                    app?.downloadManager?.videoDetector?.setActivePageUrl(site.id, url)
+                }
                 view?.let {
                     mediaDetector.injectInto(it)
+                    videoDetectorBridge.injectInto(it, isPaused = isPaused)
                     CosmeticShieldScript.injectInto(it, site.settings.blockAds, site.settings.blockPopups)
                 }
             }
@@ -202,15 +248,38 @@ class SiteWebViewTab(
                 view: WebView?,
                 request: WebResourceRequest?
             ): android.webkit.WebResourceResponse? {
-                if (site.settings.blockAds && request != null && !request.isForMainFrame) {
+                if (request != null && !request.isForMainFrame) {
                     val reqUrl = request.url?.toString().orEmpty()
-                    if (reqUrl.isNotEmpty() && AdTrackerBlocker.shouldBlock(reqUrl, site.url)) {
+                    if (reqUrl.isNotEmpty() && site.settings.blockAds && AdTrackerBlocker.shouldBlock(reqUrl, site.url)) {
                         AdTrackerBlocker.recordBlocked()
                         return android.webkit.WebResourceResponse(
                             "text/plain",
                             "utf-8",
                             java.io.ByteArrayInputStream(ByteArray(0))
                         )
+                    }
+                    if (reqUrl.isNotEmpty()) {
+                        val app = context.applicationContext as? com.example.SiteHubApp
+                        if (app != null && app.downloadManager.videoDetector.isMonitoringActive()) {
+                            val kind = com.example.downloader.detector.MediaUrlClassifier.classify(reqUrl)
+                            if (kind != null && kind.isDownloadable) {
+                                val cookies = runCatching { CookieManager.getInstance().getCookie(reqUrl) }.getOrNull()
+                                val referer = request.requestHeaders?.get("Referer")
+                                    ?: request.requestHeaders?.get("referer")
+                                    ?: pendingMainFrameUrl
+                                    ?: site.url
+                                val ua = request.requestHeaders?.get("User-Agent")
+                                    ?: request.requestHeaders?.get("user-agent")
+                                app.downloadManager.videoDetector.registerCandidate(
+                                    url = reqUrl,
+                                    pageUrl = referer,
+                                    title = site.name,
+                                    cookies = cookies,
+                                    userAgent = ua,
+                                    sourceKind = "NET"
+                                )
+                            }
+                        }
                     }
                 }
                 return super.shouldInterceptRequest(view, request)
@@ -578,9 +647,12 @@ class SiteWebViewTab(
     fun onDestroy() {
         if (isDestroyed) return
         isDestroyed = true
+        (context.applicationContext as? com.example.SiteHubApp)
+            ?.downloadManager?.videoDetector?.onTabClosed(site.id)
         webView.stopLoading()
         webView.removeJavascriptInterface(MediaPlaybackDetector.JS_INTERFACE_NAME)
         webView.removeJavascriptInterface(NativePlayerBridge.JS_INTERFACE_NAME)
+        webView.removeJavascriptInterface(com.example.downloader.detector.VideoDetectorBridge.JS_INTERFACE_NAME)
         webView.loadUrl("about:blank")
         webView.clearHistory()
         webView.removeAllViews()

@@ -184,6 +184,20 @@
                 app:defaultNavHost="false"
                 app:navGraph="@navigation/nav_graph" />
 
+            <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+                android:id="@+id/btnDetectedMediaPill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end"
+                android:layout_margin="14dp"
+                android:contentDescription="@string/dl_cd_open_detector"
+                android:text="@string/dl_detected_pill"
+                android:textColor="@color/brand_on_primary"
+                android:visibility="gone"
+                app:backgroundTint="@color/brand_cyan"
+                app:icon="@drawable/ic_download"
+                app:iconTint="@color/brand_on_primary" />
+
         </FrameLayout>
 
         <View
