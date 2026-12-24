@@ -24,6 +24,7 @@ import com.example.data.model.Site
 import com.example.databinding.LayoutWebviewErrorBinding
 import com.example.player.NativePlayerBridge
 import com.example.util.UrlUtils
+import kotlinx.coroutines.launch
 
 /**
  * Encapsulates a single persistent WebView tab with SwipeRefreshLayout, SSL/offline error screen,
@@ -222,11 +223,21 @@ class SiteWebViewTab(
                 val isPaused = app?.downloadManager?.videoDetector?.isMonitoringActive() == false
                 if (url != null) {
                     app?.downloadManager?.videoDetector?.setActivePageUrl(site.id, url)
+                    val detector = app?.downloadManager?.videoDetector
+                    if (detector != null && !isPaused && detector.hasCrawlerForUrl(url)) {
+                        val cookies = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+                        val ua = view?.settings?.userAgentString
+                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                            runCatching {
+                                detector.crawlPageWithPlugins(url, cookies = cookies, userAgent = ua)
+                            }
+                        }
+                    }
                 }
                 view?.let {
                     mediaDetector.injectInto(it)
                     videoDetectorBridge.injectInto(it, isPaused = isPaused)
-                    CosmeticShieldScript.injectInto(it, site.settings.blockAds, site.settings.blockPopups)
+                    injectShieldInto(it, url ?: site.url)
                 }
             }
 
@@ -240,7 +251,7 @@ class SiteWebViewTab(
                 view?.let {
                     mediaDetector.injectInto(it)
                     videoDetectorBridge.injectInto(it, isPaused = isPaused)
-                    CosmeticShieldScript.injectInto(it, site.settings.blockAds, site.settings.blockPopups)
+                    injectShieldInto(it, url ?: site.url)
                 }
             }
 
@@ -250,16 +261,40 @@ class SiteWebViewTab(
             ): android.webkit.WebResourceResponse? {
                 if (request != null && !request.isForMainFrame) {
                     val reqUrl = request.url?.toString().orEmpty()
-                    if (reqUrl.isNotEmpty() && site.settings.blockAds && AdTrackerBlocker.shouldBlock(reqUrl, site.url)) {
-                        AdTrackerBlocker.recordBlocked()
-                        return android.webkit.WebResourceResponse(
-                            "text/plain",
-                            "utf-8",
-                            java.io.ByteArrayInputStream(ByteArray(0))
+                    val app = context.applicationContext as? com.example.SiteHubApp
+                    val pageUrl = pendingMainFrameUrl ?: site.url
+                    if (reqUrl.isNotEmpty()) {
+                        val accept = request.requestHeaders?.get("Accept")
+                            ?: request.requestHeaders?.get("accept")
+                        val dest = request.requestHeaders?.get("Sec-Fetch-Dest")
+                            ?: request.requestHeaders?.get("sec-fetch-dest")
+                        val decision = app?.adBlockEngine?.evaluateSubResource(
+                            requestUrl = reqUrl,
+                            pageUrl = pageUrl,
+                            acceptHeader = accept,
+                            destHeader = dest,
+                            siteBlockAdsOverride = site.settings.blockAds,
+                            recordStats = true
                         )
+                        val shouldBlock = if (decision != null) {
+                            if (decision.blocked) {
+                                AdTrackerBlocker.syncCountFromEngine()
+                            }
+                            decision.blocked
+                        } else {
+                            site.settings.blockAds && AdTrackerBlocker.shouldBlock(reqUrl, site.url).also {
+                                if (it) AdTrackerBlocker.recordBlocked()
+                            }
+                        }
+                        if (shouldBlock) {
+                            return android.webkit.WebResourceResponse(
+                                "text/plain",
+                                "utf-8",
+                                java.io.ByteArrayInputStream(ByteArray(0))
+                            )
+                        }
                     }
                     if (reqUrl.isNotEmpty()) {
-                        val app = context.applicationContext as? com.example.SiteHubApp
                         if (app != null && app.downloadManager.videoDetector.isMonitoringActive()) {
                             val kind = com.example.downloader.detector.MediaUrlClassifier.classify(reqUrl)
                             if (kind != null && kind.isDownloadable) {
@@ -374,7 +409,39 @@ class SiteWebViewTab(
                 isDialog: Boolean,
                 isUserGesture: Boolean,
                 resultMsg: Message?
-            ): Boolean = false
+            ): Boolean {
+                val targetUrl = runCatching {
+                    val hit = view?.hitTestResult
+                    when (hit?.type) {
+                        WebView.HitTestResult.SRC_ANCHOR_TYPE,
+                        WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> hit.extra
+                        else -> null
+                    }
+                }.getOrNull()
+                val app = context.applicationContext as? com.example.SiteHubApp
+                val pageUrl = view?.url ?: site.url
+                val popupDecision = app?.adBlockEngine?.evaluatePopup(
+                    tabId = site.id,
+                    pageUrl = pageUrl,
+                    targetUrl = targetUrl,
+                    isUserGesture = isUserGesture,
+                    isDialog = isDialog,
+                    siteBlockPopupsOverride = site.settings.blockPopups
+                )
+                if (popupDecision != null) {
+                    AdTrackerBlocker.syncCountFromEngine()
+                    if (popupDecision.allow && !targetUrl.isNullOrBlank()) {
+                        // Load trusted auth/payment or user-initiated same-site window inside this WebView tab safely
+                        view?.loadUrl(targetUrl)
+                        return false
+                    }
+                    if (popupDecision.promptUser && !targetUrl.isNullOrBlank()) {
+                        callbacks.onConfirmExternalUrl(targetUrl, UrlUtils.displayHost(targetUrl))
+                        return false
+                    }
+                }
+                return false
+            }
 
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                 if (view == null || callback == null) return
@@ -404,13 +471,50 @@ class SiteWebViewTab(
         }
     }
 
+    private fun injectShieldInto(view: WebView, pageUrl: String) {
+        val app = context.applicationContext as? com.example.SiteHubApp
+        val engineScript = app?.adBlockEngine?.buildCosmeticScript(
+            pageUrl = pageUrl,
+            siteBlockAdsOverride = site.settings.blockAds,
+            siteBlockPopupsOverride = site.settings.blockPopups
+        )
+        if (engineScript != null) {
+            if (engineScript.isNotEmpty()) {
+                view.evaluateJavascript(engineScript, null)
+            }
+        } else {
+            CosmeticShieldScript.injectInto(view, site.settings.blockAds, site.settings.blockPopups)
+        }
+    }
+
     private fun handleNavigation(
         targetUrl: String,
         isMainFrame: Boolean,
         hasGesture: Boolean,
         isRedirect: Boolean
     ): Boolean {
-        val isBlockedAd = isMainFrame && AdTrackerBlocker.shouldBlock(targetUrl, site.url)
+        val app = context.applicationContext as? com.example.SiteHubApp
+        if (isMainFrame && app != null) {
+            val redirectDecision = app.adBlockEngine.evaluateNavigation(
+                tabId = site.id,
+                targetUrl = targetUrl,
+                siteHomeUrl = site.url,
+                hasUserGesture = hasGesture,
+                isRedirect = isRedirect,
+                siteBlockAdsOverride = site.settings.blockAds,
+                siteBlockPopupsOverride = site.settings.blockPopups
+            )
+            if (redirectDecision.block) {
+                AdTrackerBlocker.syncCountFromEngine()
+                return true
+            }
+        }
+        val siteCfg = app?.adBlockEngine?.getSiteConfig(site.url)
+        val shieldActiveForSite = app?.adBlockEngine?.allowlistManager?.isProtectionActiveForSite(site.url) ?: true
+        val effectiveBlockAds = shieldActiveForSite && (siteCfg?.blockAds ?: site.settings.blockAds)
+        val effectiveBlockPopups = shieldActiveForSite && (siteCfg?.blockPopups ?: site.settings.blockPopups)
+
+        val isBlockedAd = isMainFrame && effectiveBlockAds && AdTrackerBlocker.shouldBlock(targetUrl, site.url)
         return when (
             DomainPolicy.classifyExternalAction(
                 siteHomeUrl = site.url,
@@ -418,8 +522,8 @@ class SiteWebViewTab(
                 isMainFrame = isMainFrame,
                 hasGesture = hasGesture,
                 isRedirect = isRedirect,
-                blockAds = site.settings.blockAds,
-                blockPopups = site.settings.blockPopups,
+                blockAds = effectiveBlockAds,
+                blockPopups = effectiveBlockPopups,
                 isBlockedAdOrTracker = isBlockedAd
             )
         ) {
@@ -647,8 +751,9 @@ class SiteWebViewTab(
     fun onDestroy() {
         if (isDestroyed) return
         isDestroyed = true
-        (context.applicationContext as? com.example.SiteHubApp)
-            ?.downloadManager?.videoDetector?.onTabClosed(site.id)
+        val app = context.applicationContext as? com.example.SiteHubApp
+        app?.downloadManager?.videoDetector?.onTabClosed(site.id)
+        app?.adBlockEngine?.onTabClosed(site.id)
         webView.stopLoading()
         webView.removeJavascriptInterface(MediaPlaybackDetector.JS_INTERFACE_NAME)
         webView.removeJavascriptInterface(NativePlayerBridge.JS_INTERFACE_NAME)

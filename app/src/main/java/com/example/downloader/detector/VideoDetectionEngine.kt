@@ -10,6 +10,10 @@ import com.example.downloader.model.ProxyConfig
 import com.example.downloader.model.SubtitleTrack
 import com.example.downloader.network.DownloadEngineException
 import com.example.downloader.network.HttpDownloadEngine
+import com.example.downloader.plugins.ExtractedMediaResource
+import com.example.downloader.plugins.MediaPluginRegistry
+import com.example.downloader.plugins.PluginCategory
+import com.example.downloader.plugins.PluginExtractionRequest
 import com.example.downloader.streaming.DashParser
 import com.example.downloader.streaming.HlsParser
 import kotlinx.coroutines.CoroutineScope
@@ -39,6 +43,7 @@ class VideoDetectionEngine(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var dao: DownloadDao? = null
+    private var pluginRegistry: MediaPluginRegistry? = null
 
     private val detectedByKey = ConcurrentHashMap<String, DetectedMedia>()
     private val groupsByKey = ConcurrentHashMap<String, VideoFormatGroup>()
@@ -56,6 +61,61 @@ class VideoDetectionEngine(
 
     private val _activePageUrl = MutableStateFlow("")
     val activePageUrl: StateFlow<String> = _activePageUrl.asStateFlow()
+
+    fun attachPluginRegistry(registry: MediaPluginRegistry) {
+        pluginRegistry = registry
+    }
+
+    /**
+     * Runs matching website crawler plugins (with OpenGraph/HTML fallback) for a webpage URL
+     * and feeds every extracted authorized media resource into the unified LinkGrabber.
+     */
+    suspend fun crawlPageWithPlugins(
+        pageUrl: String,
+        htmlContent: String? = null,
+        cookies: String? = null,
+        userAgent: String? = null,
+        proxyConfig: ProxyConfig = ProxyConfig()
+    ): Int = withContext(Dispatchers.IO) {
+        if (!isMonitoringActive()) return@withContext 0
+        val registry = pluginRegistry ?: return@withContext 0
+        val resources = registry.crawlPage(pageUrl, htmlContent, cookies, userAgent, proxyConfig)
+        resources.forEach { ingestExtractedResource(it) }
+        resources.size
+    }
+
+    fun hasCrawlerForUrl(pageUrl: String): Boolean {
+        val registry = pluginRegistry ?: return false
+        val req = PluginExtractionRequest(url = pageUrl, pageUrl = pageUrl, sourceKind = "CRAWLER")
+        return registry.selectPluginsFor(req).any { it.category == PluginCategory.CRAWLER }
+    }
+
+    /**
+     * Ingests a structured [ExtractedMediaResource] emitted by any modular plugin into the
+     * unified LinkGrabber with duplicate removal, variant grouping, and Room persistence.
+     */
+    fun ingestExtractedResource(resource: ExtractedMediaResource): DetectedMedia? {
+        val registered = registerCandidate(
+            url = resource.url,
+            pageUrl = resource.pageUrl,
+            title = resource.title,
+            mimeType = resource.mimeType,
+            thumbnailUrl = resource.thumbnailUrl,
+            durationMs = resource.durationMs,
+            width = resource.width,
+            height = resource.height,
+            cookies = resource.cookies,
+            userAgent = resource.userAgent,
+            subtitleTracks = resource.subtitleTracks,
+            isDrmHint = resource.isDrmProtected,
+            sourceKind = if (resource.pluginName.isNotBlank()) "${resource.sourceKind}:${resource.pluginName}" else resource.sourceKind,
+            bypassPauseCheck = true,
+            knownSizeBytes = resource.sizeBytes,
+            knownBandwidthBps = resource.bandwidthBps,
+            knownDrmReason = resource.drmReason
+        )
+        return registered
+    }
 
     fun attachDao(downloadDao: DownloadDao) {
         dao = downloadDao
@@ -140,7 +200,10 @@ class VideoDetectionEngine(
         subtitleTracks: List<SubtitleTrack> = emptyList(),
         isDrmHint: Boolean = false,
         sourceKind: String = "DOM",
-        bypassPauseCheck: Boolean = false
+        bypassPauseCheck: Boolean = false,
+        knownSizeBytes: Long = -1L,
+        knownBandwidthBps: Long = 0L,
+        knownDrmReason: String? = null
     ): DetectedMedia? {
         if (!bypassPauseCheck && !isMonitoringActive()) return null
         val rawUrl = url.trim()
@@ -153,7 +216,7 @@ class VideoDetectionEngine(
         val effectivePageUrl = pageUrl.ifBlank { _activePageUrl.value }
         val inferredHeight = if (height > 0) height else MediaUrlClassifier.inferResolutionFromUrl(cleanUrl)
         val formatLabel = MediaUrlClassifier.formatLabel(cleanUrl, mimeType, kind)
-        val drmReason = when {
+        val drmReason = knownDrmReason ?: when {
             isDrmHint -> "Protected media stream (EME/DRM detected)"
             kind == MediaKind.UNSUPPORTED_OR_DRM -> MediaUrlClassifier.detectDrmReason(cleanUrl, mimeType)
             else -> null
@@ -207,6 +270,7 @@ class VideoDetectionEngine(
             durationMs = durationMs,
             kind = kind
         )
+        val effectiveSize = if (knownSizeBytes > 0L) knownSizeBytes else (existingFlat?.sizeBytes ?: -1L)
         val newVariant = VideoVariant(
             url = cleanUrl,
             normalizedUrl = normalized,
@@ -215,7 +279,8 @@ class VideoDetectionEngine(
             kind = kind,
             width = width,
             height = inferredHeight,
-            sizeBytes = existingFlat?.sizeBytes ?: -1L,
+            bandwidthBps = knownBandwidthBps,
+            sizeBytes = effectiveSize,
             qualityLabel = if (inferredHeight > 0) "${inferredHeight}p" else formatLabel,
             referer = effectivePageUrl.ifBlank { null },
             cookies = cookies,
@@ -254,6 +319,33 @@ class VideoDetectionEngine(
         groupsByKey[groupKey] = updatedGroup
         persistGroupAsync(updatedGroup)
         publish()
+
+        // Record non-plugin direct/DOM/network candidates into plugin diagnostics (skips re-entrancy for plugin-emitted items)
+        if (!sourceKind.contains(":")) {
+            val reg = pluginRegistry
+            if (reg != null) {
+                scope.launch {
+                    val req = PluginExtractionRequest(
+                        url = cleanUrl,
+                        pageUrl = effectivePageUrl,
+                        mimeType = mimeType,
+                        title = title,
+                        thumbnailUrl = thumbnailUrl,
+                        durationMs = durationMs,
+                        width = width,
+                        height = inferredHeight,
+                        cookies = cookies,
+                        userAgent = userAgent,
+                        isDrmHint = isDrmHint,
+                        sourceKind = sourceKind
+                    )
+                    // Avoid redundant network fetches during passive browsing; only invoke matching non-crawler plugins on direct URLs
+                    val candidatePlugins = reg.selectPluginsFor(req)
+                        .filter { it.category == PluginCategory.NETWORK_MONITOR || it.category == PluginCategory.DOM_DETECTOR || it.category == PluginCategory.GENERIC_MEDIA }
+                    candidatePlugins.firstOrNull()?.let { reg.invokePlugin(it, req) }
+                }
+            }
+        }
         return mergedFlat
     }
 

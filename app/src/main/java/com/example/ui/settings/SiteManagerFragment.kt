@@ -311,35 +311,104 @@ class SiteManagerFragment : Fragment() {
             com.example.webview.AdTrackerBlocker.blockedCount().toString()
         )
 
-        fun updateDohLabel(provider: com.example.data.network.DohProvider) {
+        fun renderDohStatus(stats: com.example.data.network.CloudflareDohResolver.DnsStats) {
             if (_binding == null) return
-            binding.storageCard.tvDohStatus.text = when {
-                !provider.isEncryptedDoh -> getString(R.string.shield_dns_off)
-                dohProxy.isProxyOverrideSupported() ->
-                    "${provider.displayName} • ${getString(R.string.shield_dns_active)}"
-                else -> getString(R.string.shield_dns_fallback)
+            val stateColorRes = when (stats.connectionState) {
+                com.example.data.network.CloudflareDohResolver.ConnectionState.CONNECTED -> R.color.brand_cyan
+                com.example.data.network.CloudflareDohResolver.ConnectionState.RECONNECTING -> R.color.badge_default_amber
+                com.example.data.network.CloudflareDohResolver.ConnectionState.FAILED -> R.color.status_error
+                com.example.data.network.CloudflareDohResolver.ConnectionState.DISABLED -> R.color.text_muted
             }
+            val stateLabel = when (stats.connectionState) {
+                com.example.data.network.CloudflareDohResolver.ConnectionState.CONNECTED -> getString(R.string.dns_status_connected)
+                com.example.data.network.CloudflareDohResolver.ConnectionState.RECONNECTING -> getString(R.string.dns_status_reconnecting)
+                com.example.data.network.CloudflareDohResolver.ConnectionState.FAILED -> getString(R.string.dns_status_failed)
+                com.example.data.network.CloudflareDohResolver.ConnectionState.DISABLED -> getString(R.string.dns_status_disabled)
+            }
+            val suffix = when {
+                !stats.activeProvider.isEncryptedDoh -> ""
+                stats.usingFallbackResolver -> " • ${getString(R.string.dns_fallback_warning)}"
+                !dohProxy.isProxyOverrideSupported() -> " • ${getString(R.string.shield_dns_fallback)}"
+                else -> " • ${stats.protocolLabel}"
+            }
+            binding.storageCard.tvDohStatus.text = "${stats.activeProvider.displayName} • $stateLabel$suffix"
+            binding.storageCard.tvDohStatus.setTextColor(
+                androidx.core.content.ContextCompat.getColor(requireContext(), stateColorRes)
+            )
+            binding.storageCard.tvDnsTelemetry.text = getString(
+                R.string.dns_metrics_fmt,
+                stats.activeProvider.displayName,
+                stats.protocolLabel,
+                stats.lastLatencyMs,
+                stats.failedQueries,
+                stats.blockedDomains
+            )
+            binding.storageCard.tvDnsLastSuccess.text = if (stats.lastSuccessMs > 0L) {
+                getString(
+                    R.string.dns_last_ok_fmt,
+                    android.text.format.DateUtils.getRelativeTimeSpanString(stats.lastSuccessMs)
+                )
+            } else {
+                getString(R.string.dns_last_ok_never)
+            }
+            val reason = stats.lastBlockedReason ?: stats.lastError
+            binding.storageCard.tvDnsLastBlockedReason.isVisible = !reason.isNullOrBlank()
+            binding.storageCard.tvDnsLastBlockedReason.text = reason.orEmpty()
+        }
+
+        fun chipIdFor(p: com.example.data.network.DohProvider): Int = when (p) {
+            com.example.data.network.DohProvider.CLOUDFLARE -> R.id.chipDnsCloudflare
+            com.example.data.network.DohProvider.ADGUARD -> R.id.chipDnsAdguard
+            com.example.data.network.DohProvider.GOOGLE -> R.id.chipDnsGoogle
+            com.example.data.network.DohProvider.QUAD9 -> R.id.chipDnsQuad9
+            com.example.data.network.DohProvider.CUSTOM -> R.id.chipDnsCustom
+            com.example.data.network.DohProvider.SYSTEM -> R.id.chipDnsSystem
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
             val savedProvider = com.example.data.network.DohProvider.fromId(
                 preferences.getDohProviderIdBlocking()
             )
+            val savedCustomUrl = preferences.getCustomDohUrlBlocking()
+            val savedDnsFiltering = preferences.getDnsFilteringEnabledBlocking()
             val autoRetry = preferences.getAutoRetryOnReconnectBlocking()
             val dataSaver = preferences.getDataSaverOnMeteredBlocking()
             if (_binding == null) return@launch
 
-            val chipId = when (savedProvider) {
-                com.example.data.network.DohProvider.CLOUDFLARE -> R.id.chipDnsCloudflare
-                com.example.data.network.DohProvider.ADGUARD -> R.id.chipDnsAdguard
-                com.example.data.network.DohProvider.GOOGLE -> R.id.chipDnsGoogle
-                com.example.data.network.DohProvider.SYSTEM -> R.id.chipDnsSystem
-            }
-            binding.storageCard.chipGroupDnsProvider.check(chipId)
+            binding.storageCard.switchDnsProtection.isChecked = savedProvider.isEncryptedDoh
+            binding.storageCard.switchDnsFiltering.isChecked = savedDnsFiltering
+            binding.storageCard.etCustomDohUrl.setText(savedCustomUrl)
+            binding.storageCard.layoutCustomDoh.isVisible = savedProvider == com.example.data.network.DohProvider.CUSTOM
+            binding.storageCard.chipGroupDnsProvider.check(chipIdFor(savedProvider))
             binding.storageCard.switchAutoRetry.isChecked = autoRetry
             binding.storageCard.switchDataSaver.isChecked = dataSaver
-            updateDohLabel(savedProvider)
+            renderDohStatus(dohResolver.statsFlow.value)
             initializingControls = false
+        }
+
+        fun applyProvider(provider: com.example.data.network.DohProvider, customUrl: String? = null) {
+            viewLifecycleOwner.lifecycleScope.launch {
+                preferences.setDohProviderId(provider.id)
+                dohResolver.selectProvider(provider, customUrl = customUrl)
+                dohProxy.applyToWebView(provider.isEncryptedDoh) {
+                    view?.post { renderDohStatus(dohResolver.statsFlow.value) }
+                }
+                showSnackbar(getString(R.string.network_provider_switched, provider.displayName))
+            }
+        }
+
+        binding.storageCard.switchDnsProtection.setOnCheckedChangeListener { _, isChecked ->
+            if (initializingControls) return@setOnCheckedChangeListener
+            val target = if (isChecked) {
+                com.example.data.network.DohProvider.CLOUDFLARE
+            } else {
+                com.example.data.network.DohProvider.SYSTEM
+            }
+            initializingControls = true
+            binding.storageCard.chipGroupDnsProvider.check(chipIdFor(target))
+            binding.storageCard.layoutCustomDoh.isVisible = false
+            initializingControls = false
+            applyProvider(target)
         }
 
         binding.storageCard.chipGroupDnsProvider.setOnCheckedStateChangeListener { _, checkedIds ->
@@ -348,16 +417,53 @@ class SiteManagerFragment : Fragment() {
             val provider = when (selectedId) {
                 R.id.chipDnsAdguard -> com.example.data.network.DohProvider.ADGUARD
                 R.id.chipDnsGoogle -> com.example.data.network.DohProvider.GOOGLE
+                R.id.chipDnsQuad9 -> com.example.data.network.DohProvider.QUAD9
+                R.id.chipDnsCustom -> com.example.data.network.DohProvider.CUSTOM
                 R.id.chipDnsSystem -> com.example.data.network.DohProvider.SYSTEM
                 else -> com.example.data.network.DohProvider.CLOUDFLARE
             }
+            binding.storageCard.layoutCustomDoh.isVisible = provider == com.example.data.network.DohProvider.CUSTOM
+            initializingControls = true
+            binding.storageCard.switchDnsProtection.isChecked = provider.isEncryptedDoh
+            initializingControls = false
+            applyProvider(provider, customUrl = binding.storageCard.etCustomDohUrl.text?.toString())
+        }
+
+        binding.storageCard.btnSaveCustomDoh.setOnClickListener {
+            val raw = binding.storageCard.etCustomDohUrl.text?.toString().orEmpty()
+            val validated = com.example.data.network.DohProvider.validateCustomDohUrl(raw)
+            if (validated == null) {
+                showSnackbar(getString(R.string.dns_custom_invalid), isError = true)
+                return@setOnClickListener
+            }
             viewLifecycleOwner.lifecycleScope.launch {
-                preferences.setDohProviderId(provider.id)
-                dohResolver.selectProvider(provider)
-                dohProxy.applyToWebView(provider.isEncryptedDoh) {
-                    view?.post { updateDohLabel(provider) }
-                }
-                showSnackbar(getString(R.string.network_provider_switched, provider.displayName))
+                preferences.setCustomDohUrl(validated)
+                applyProvider(com.example.data.network.DohProvider.CUSTOM, customUrl = validated)
+                showSnackbar(getString(R.string.dns_custom_saved))
+            }
+        }
+
+        binding.storageCard.switchDnsFiltering.setOnCheckedChangeListener { _, isChecked ->
+            if (initializingControls) return@setOnCheckedChangeListener
+            dohProxy.blockAdsAtDnsLayer = isChecked
+            viewLifecycleOwner.lifecycleScope.launch {
+                preferences.setDnsFilteringEnabled(isChecked)
+            }
+        }
+
+        binding.storageCard.btnRestoreDefaultDns.setOnClickListener {
+            initializingControls = true
+            binding.storageCard.chipGroupDnsProvider.check(R.id.chipDnsCloudflare)
+            binding.storageCard.switchDnsProtection.isChecked = true
+            binding.storageCard.switchDnsFiltering.isChecked = true
+            binding.storageCard.layoutCustomDoh.isVisible = false
+            initializingControls = false
+            dohProxy.blockAdsAtDnsLayer = true
+            viewLifecycleOwner.lifecycleScope.launch {
+                preferences.setCustomDohUrl("")
+                preferences.setDnsFilteringEnabled(true)
+                applyProvider(com.example.data.network.DohProvider.CLOUDFLARE, customUrl = "")
+                showSnackbar(getString(R.string.dns_restored_default))
             }
         }
 
@@ -371,6 +477,7 @@ class SiteManagerFragment : Fragment() {
                     binding.storageCard.btnTestDns.isEnabled = true
                     binding.storageCard.btnTestDns.alpha = 1f
                     binding.storageCard.progressTestDns.isVisible = false
+                    renderDohStatus(dohResolver.statsFlow.value)
                     showSnackbar(diag.message, isError = !diag.success)
                 }
             }
@@ -407,7 +514,9 @@ class SiteManagerFragment : Fragment() {
         }
 
         binding.storageCard.btnSystemPrivateDns.setOnClickListener {
-            val host = dohResolver.provider.privateDnsHostname
+            val host = dohResolver.provider.privateDnsHostname.ifBlank {
+                com.example.data.network.DohProvider.CLOUDFLARE.privateDnsHostname
+            }
             val clipboard = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Private DNS", host))
             showSnackbar(getString(R.string.shield_private_dns_copied, host))
@@ -430,16 +539,7 @@ class SiteManagerFragment : Fragment() {
                 launch {
                     dohResolver.statsFlow.collect { stats ->
                         if (_binding == null) return@collect
-                        binding.storageCard.tvDnsTelemetry.text = if (stats.lastLatencyMs > 0L) {
-                            getString(
-                                R.string.network_telemetry_fmt,
-                                stats.lastLatencyMs,
-                                stats.hitRatePercent,
-                                stats.cacheSize
-                            )
-                        } else {
-                            getString(R.string.network_telemetry_idle, stats.cacheSize)
-                        }
+                        renderDohStatus(stats)
                     }
                 }
                 launch {

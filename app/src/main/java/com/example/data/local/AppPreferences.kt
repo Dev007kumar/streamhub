@@ -27,6 +27,8 @@ class AppPreferences(private val context: Context) {
     private val keyDohProvider = androidx.datastore.preferences.core.stringPreferencesKey("doh_provider_id")
     private val keyAutoRetryReconnect = booleanPreferencesKey("auto_retry_reconnect")
     private val keyDataSaverMetered = booleanPreferencesKey("data_saver_metered")
+    private val keyCustomDohUrl = androidx.datastore.preferences.core.stringPreferencesKey("custom_doh_url")
+    private val keyDnsFilteringEnabled = booleanPreferencesKey("dns_filtering_enabled")
 
     val lastOpenedSiteId: Flow<Long?> = context.siteHubDataStore.data.map { prefs ->
         prefs[keyLastOpenedSiteId]
@@ -55,6 +57,14 @@ class AppPreferences(private val context: Context) {
         }
     }
 
+    val customDohUrl: Flow<String> = context.siteHubDataStore.data.map { prefs ->
+        prefs[keyCustomDohUrl] ?: ""
+    }
+
+    val dnsFilteringEnabled: Flow<Boolean> = context.siteHubDataStore.data.map { prefs ->
+        prefs[keyDnsFilteringEnabled] ?: true
+    }
+
     val autoRetryOnReconnect: Flow<Boolean> = context.siteHubDataStore.data.map { prefs ->
         prefs[keyAutoRetryReconnect] ?: true
     }
@@ -70,6 +80,10 @@ class AppPreferences(private val context: Context) {
     suspend fun getCloudflareDohEnabledBlocking(): Boolean = cloudflareDohEnabled.first()
 
     suspend fun getDohProviderIdBlocking(): String = dohProviderId.first()
+
+    suspend fun getCustomDohUrlBlocking(): String = customDohUrl.first()
+
+    suspend fun getDnsFilteringEnabledBlocking(): Boolean = dnsFilteringEnabled.first()
 
     suspend fun getAutoRetryOnReconnectBlocking(): Boolean = autoRetryOnReconnect.first()
 
@@ -114,6 +128,18 @@ class AppPreferences(private val context: Context) {
         context.siteHubDataStore.edit { prefs ->
             prefs[keyDohProvider] = providerId
             prefs[keyCloudflareDoh] = providerId != "system"
+        }
+    }
+
+    suspend fun setCustomDohUrl(url: String) {
+        context.siteHubDataStore.edit { prefs ->
+            prefs[keyCustomDohUrl] = url.trim()
+        }
+    }
+
+    suspend fun setDnsFilteringEnabled(enabled: Boolean) {
+        context.siteHubDataStore.edit { prefs ->
+            prefs[keyDnsFilteringEnabled] = enabled
         }
     }
 

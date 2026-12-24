@@ -40,6 +40,9 @@ class SiteHubApp : Application() {
         CloudflareDohProxy(cloudflareDohResolver)
     }
 
+    private val _dnsFailSafeEvents = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 2)
+    val dnsFailSafeEvents: kotlinx.coroutines.flow.SharedFlow<String> = _dnsFailSafeEvents
+
     val okHttpClient: OkHttpClient by lazy {
         val httpCacheDir = File(cacheDir, "http_cache").apply { mkdirs() }
         val dispatcher = Dispatcher().apply {
@@ -66,6 +69,12 @@ class SiteHubApp : Application() {
     val preferences: AppPreferences by lazy { AppPreferences(this) }
     val filterListRepository: FilterListRepository by lazy {
         FilterListRepository(this, okHttpClient)
+    }
+    val adBlockEngine: com.example.adblock.AdBlockEngine by lazy {
+        com.example.adblock.AdBlockEngine(
+            storageDir = File(filesDir, "adblock"),
+            okHttpClient = okHttpClient
+        )
     }
     val faviconCache: com.example.util.FaviconCache by lazy {
         com.example.util.FaviconCache.create(this)
@@ -121,25 +130,47 @@ class SiteHubApp : Application() {
         val savedProviderId = runCatching {
             runBlocking { preferences.getDohProviderIdBlocking() }
         }.getOrDefault(DohProvider.CLOUDFLARE.id)
+        val savedCustomDohUrl = runCatching {
+            runBlocking { preferences.getCustomDohUrlBlocking() }
+        }.getOrDefault("")
+        val savedDnsFiltering = runCatching {
+            runBlocking { preferences.getDnsFilteringEnabledBlocking() }
+        }.getOrDefault(true)
         val provider = DohProvider.fromId(savedProviderId)
-        cloudflareDohResolver.selectProvider(provider)
+        cloudflareDohProxy.blockAdsAtDnsLayer = savedDnsFiltering
+        cloudflareDohProxy.allowlistCheck = { host ->
+            adBlockEngine.allowlistManager.isDomainAllowlisted(host)
+        }
+        cloudflareDohProxy.onFailSafeDetached = { reason ->
+            cloudflareDohProxy.detachFailSafe()
+            _dnsFailSafeEvents.tryEmit(reason)
+        }
+        cloudflareDohResolver.selectProvider(provider, customUrl = savedCustomDohUrl)
         cloudflareDohProxy.applyToWebView(provider.isEncryptedDoh)
 
         networkMonitor.start()
         appScope.launch {
-            networkMonitor.networkChangedEvents.collect {
+            networkMonitor.networkChangedEvents.collect { net ->
                 // Evict stale DNS entries and sockets whenever Wi-Fi/Cellular/VPN changes
                 flushNetworkCaches()
+                cloudflareDohResolver.onNetworkChanged(net.isOnline)
+                if (net.isOnline && cloudflareDohResolver.enabled && !cloudflareDohProxy.isRunning()) {
+                    cloudflareDohProxy.applyToWebView(true)
+                }
             }
         }
 
         com.example.util.FaviconDecoder.configure(okHttpClient, faviconCache)
         com.example.ui.downloads.VideoThumbnailLoader.configure(okHttpClient)
+        com.example.webview.AdTrackerBlocker.attachEngine(adBlockEngine)
 
         appScope.launch {
+            adBlockEngine.loadCachedState()
             filterListRepository.loadCachedLists()
+            com.example.webview.AdTrackerBlocker.syncCountFromEngine()
             siteRepository.ensureDefaultSitesSeeded()
             siteRepository.hydrateMissingMetadata()
+            adBlockEngine.updateFilterLists(force = false)
             filterListRepository.refreshIfStale()
         }
     }

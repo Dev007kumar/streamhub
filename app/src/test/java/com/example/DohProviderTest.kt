@@ -41,19 +41,22 @@ class DohProviderTest {
         assertTrue(DohProvider.CLOUDFLARE.isEncryptedDoh)
         assertTrue(DohProvider.ADGUARD.isEncryptedDoh)
         assertTrue(DohProvider.GOOGLE.isEncryptedDoh)
+        assertTrue(DohProvider.QUAD9.isEncryptedDoh)
         assertFalse(DohProvider.SYSTEM.isEncryptedDoh)
+
+        assertEquals("https://cloudflare-dns.com/dns-query", DohProvider.CLOUDFLARE.wireUrl())
+        assertEquals("https://dns.adguard-dns.com/dns-query", DohProvider.ADGUARD.wireUrl())
+        assertEquals("https://dns.google/dns-query", DohProvider.GOOGLE.wireUrl())
+        assertEquals("https://dns.quad9.net/dns-query", DohProvider.QUAD9.wireUrl())
 
         assertEquals(
             "https://cloudflare-dns.com/dns-query?name=example.com&type=A",
-            DohProvider.CLOUDFLARE.queryUrl("example.com", "A")
+            DohProvider.CLOUDFLARE.jsonQueryUrl("example.com", "A")
         )
-        assertEquals(
-            "https://dns.adguard-dns.com/resolve?name=example.com&type=AAAA",
-            DohProvider.ADGUARD.queryUrl("example.com", "AAAA")
-        )
+        assertEquals(null, DohProvider.ADGUARD.jsonQueryUrl("example.com", "AAAA"))
         assertEquals(
             "https://dns.google/resolve?name=example.com&type=A",
-            DohProvider.GOOGLE.queryUrl("example.com", "A")
+            DohProvider.GOOGLE.jsonQueryUrl("example.com", "A")
         )
     }
 

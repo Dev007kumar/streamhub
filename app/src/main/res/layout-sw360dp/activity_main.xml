@@ -48,6 +48,38 @@
                 android:background="@color/divider_subtle" />
 
             <LinearLayout
+                android:id="@+id/btnRailShield"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:contentDescription="@string/cd_open_shield"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="@dimen/touch_target_min"
+                android:orientation="vertical"
+                android:paddingVertical="6dp">
+
+                <ImageView
+                    android:id="@+id/ivRailShieldIcon"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_shield"
+                    app:tint="@color/brand_cyan" />
+
+                <TextView
+                    android:id="@+id/tvRailShieldLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:maxLines="1"
+                    android:text="@string/nav_shield_short"
+                    android:textColor="@color/brand_cyan"
+                    android:textSize="@dimen/text_nav_label" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:id="@+id/btnRailOpenDetector"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -294,6 +326,37 @@
                 android:layout_width="1dp"
                 android:layout_height="34dp"
                 android:background="@color/divider_subtle" />
+
+            <LinearLayout
+                android:id="@+id/btnShieldBar"
+                android:layout_width="50dp"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:contentDescription="@string/cd_open_shield"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="@dimen/bottom_bar_height"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:id="@+id/ivShieldBarIcon"
+                    android:layout_width="21dp"
+                    android:layout_height="21dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_shield"
+                    app:tint="@color/brand_cyan" />
+
+                <TextView
+                    android:id="@+id/tvShieldBarLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:maxLines="1"
+                    android:text="@string/nav_shield_short"
+                    android:textColor="@color/brand_cyan"
+                    android:textSize="@dimen/text_nav_label" />
+            </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/btnOpenDetectorBar"

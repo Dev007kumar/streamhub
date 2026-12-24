@@ -115,24 +115,47 @@ object AdTrackerBlocker {
     private val _blockedCountFlow = kotlinx.coroutines.flow.MutableStateFlow(0L)
     val blockedCountFlow: kotlinx.coroutines.flow.StateFlow<Long> = _blockedCountFlow
 
-    fun builtInRuleCount(): Int = BLOCKED_SUFFIXES.size
+    @Volatile
+    private var attachedEngine: com.example.adblock.AdBlockEngine? = null
 
-    fun totalRuleCount(): Int = BLOCKED_SUFFIXES.size + dynamicBlockedDomains.size
+    fun attachEngine(engine: com.example.adblock.AdBlockEngine?) {
+        attachedEngine = engine
+    }
 
-    fun blockedCount(): Long = blockedCounter.get()
+    fun builtInRuleCount(): Int = attachedEngine?.networkRequestFilter?.builtInRuleCount() ?: BLOCKED_SUFFIXES.size
+
+    fun totalRuleCount(): Int {
+        val engineCount = attachedEngine?.networkRequestFilter?.totalDomainRuleCount() ?: 0
+        return maxOf(BLOCKED_SUFFIXES.size + dynamicBlockedDomains.size, engineCount)
+    }
+
+    fun blockedCount(): Long {
+        val engineTotal = attachedEngine?.statsFlow?.value?.totalBlocked ?: 0L
+        return maxOf(blockedCounter.get(), engineTotal)
+    }
 
     fun resetBlockedCount() {
         blockedCounter.set(0L)
         _blockedCountFlow.value = 0L
+        attachedEngine?.statistics?.reset()
     }
 
     fun recordBlocked() {
         _blockedCountFlow.value = blockedCounter.incrementAndGet()
     }
 
+    fun syncCountFromEngine() {
+        val engineTotal = attachedEngine?.statsFlow?.value?.totalBlocked ?: return
+        if (engineTotal > blockedCounter.get()) {
+            blockedCounter.set(engineTotal)
+            _blockedCountFlow.value = engineTotal
+        }
+    }
+
     fun updateDynamicRules(blocked: Set<String>, allowed: Set<String>) {
         dynamicBlockedDomains = blocked
         dynamicAllowedDomains = allowed
+        attachedEngine?.syncLegacyDynamicRules(blocked, allowed)
     }
 
     /**
@@ -141,6 +164,15 @@ object AdTrackerBlocker {
      * the same host as [pageUrl] and allowlisted domains (`@@||...`) are never blocked.
      */
     fun shouldBlock(requestUrl: String, pageUrl: String? = null): Boolean {
+        attachedEngine?.let { engine ->
+            val decision = engine.evaluateSubResource(
+                requestUrl = requestUrl,
+                pageUrl = pageUrl,
+                recordStats = false
+            )
+            if (decision.blocked) return true
+        }
+
         val reqUri = runCatching { URI(requestUrl) }.getOrNull() ?: return false
         val host = reqUri.host?.lowercase()?.removePrefix("www.") ?: return false
         if (host.isBlank()) return false
@@ -162,6 +194,9 @@ object AdTrackerBlocker {
     internal fun isBlockedHost(rawHost: String): Boolean {
         val host = rawHost.lowercase().trimEnd('.').removePrefix("www.")
         if (matchesDomainSet(host, dynamicAllowedDomains)) return false
+        attachedEngine?.let { engine ->
+            if (engine.isKnownBlockedHost(host)) return true
+        }
         return matchesDomainSet(host, BLOCKED_SUFFIXES) ||
             matchesDomainSet(host, dynamicBlockedDomains)
     }

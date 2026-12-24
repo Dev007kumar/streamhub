@@ -297,6 +297,14 @@
             android:layout_height="wrap_content"
             android:visibility="gone" />
 
+        <!-- Plugin Diagnostics & Rule Pack Header (plugins view only) -->
+        <include
+            android:id="@+id/pluginsHeader"
+            layout="@layout/layout_plugins_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
+
         <!-- Content Frame -->
         <FrameLayout
             android:layout_width="match_parent"
@@ -321,6 +329,17 @@
                 android:clipToPadding="false"
                 android:paddingHorizontal="12dp"
                 android:paddingTop="8dp"
+                android:paddingBottom="88dp"
+                android:visibility="gone" />
+
+            <!-- Plugin Diagnostics List -->
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvPlugins"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:paddingHorizontal="12dp"
+                android:paddingTop="6dp"
                 android:paddingBottom="88dp"
                 android:visibility="gone" />
 

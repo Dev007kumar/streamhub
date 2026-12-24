@@ -8,6 +8,8 @@ import com.example.downloader.data.DownloadDao
 import com.example.downloader.data.DownloadEntity
 import com.example.downloader.data.DownloadPreferences
 import com.example.downloader.detector.VideoDetectionEngine
+import com.example.downloader.plugins.MediaPluginRegistry
+import com.example.downloader.plugins.PluginUpdateManager
 import com.example.downloader.model.DownloadAnalyticsSnapshot
 import com.example.downloader.model.DownloadCategory
 import com.example.downloader.model.DownloadChunk
@@ -61,6 +63,8 @@ class SiteHubDownloadManager(
     val storageManager = DownloadStorageManager(context)
     val httpEngine = HttpDownloadEngine(okHttpClient)
     val mediaRemuxer = AndroidMediaRemuxer()
+    val pluginRegistry = MediaPluginRegistry(httpEngine)
+    val pluginUpdater = PluginUpdateManager(context, pluginRegistry, httpEngine)
     val videoDetector = VideoDetectionEngine(httpEngine)
     val analytics = DownloadAnalytics()
 
@@ -136,6 +140,10 @@ class SiteHubDownloadManager(
 
     init {
         videoDetector.attachDao(dao)
+        videoDetector.attachPluginRegistry(pluginRegistry)
+        scope.launch {
+            runCatching { pluginUpdater.loadInstalledRulePack() }
+        }
         scope.launch {
             preferences.settingsFlow.collect { settings ->
                 globalSpeedLimiter.bytesPerSecondLimit = settings.globalSpeedLimitBytesPerSec

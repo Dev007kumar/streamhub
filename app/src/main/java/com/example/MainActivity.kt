@@ -185,6 +185,31 @@ class MainActivity : AppCompatActivity() {
                         updateDetectorControls()
                     }
                 }
+                launch {
+                    app.adBlockEngine.statsFlow.collect {
+                        updateShieldControls()
+                    }
+                }
+                launch {
+                    app.adBlockEngine.configRevisionFlow.collect {
+                        updateShieldControls()
+                    }
+                }
+                launch {
+                    app.dnsFailSafeEvents.collect { reason ->
+                        Snackbar.make(
+                            binding.root,
+                            getString(R.string.dns_failsafe_banner_fmt, reason),
+                            Snackbar.LENGTH_LONG
+                        ).setAction(R.string.dns_disable_action) {
+                            lifecycleScope.launch {
+                                app.preferences.setDohProviderId(com.example.data.network.DohProvider.SYSTEM.id)
+                                app.cloudflareDohResolver.selectProvider(com.example.data.network.DohProvider.SYSTEM)
+                                app.cloudflareDohProxy.applyToWebView(false)
+                            }
+                        }.show()
+                    }
+                }
             }
         }
         binding.btnDetectedMediaPill?.setOnClickListener {
@@ -205,6 +230,52 @@ class MainActivity : AppCompatActivity() {
         binding.btnOpenDetectorBar?.setOnLongClickListener(openDetectorLongClick)
         binding.btnRailOpenDetector?.setOnClickListener(openDetectorClick)
         binding.btnRailOpenDetector?.setOnLongClickListener(openDetectorLongClick)
+
+        val openShieldClick = View.OnClickListener {
+            val activeUrl = webViewManager.activeTab()?.webView?.url
+                ?: savedSites.firstOrNull { it.id == selectedSiteId }?.url
+                .orEmpty()
+            openBrowserShield(activeUrl)
+        }
+        binding.btnShieldBar?.setOnClickListener(openShieldClick)
+        binding.btnRailShield?.setOnClickListener(openShieldClick)
+        updateShieldControls()
+    }
+
+    private fun openBrowserShield(siteUrl: String) {
+        if (supportFragmentManager.findFragmentByTag(com.example.ui.shield.BrowserShieldBottomSheet.TAG) != null) return
+        com.example.ui.shield.BrowserShieldBottomSheet.newInstance(siteUrl) {
+            webViewManager.activeTab()?.reload()
+            updateShieldControls()
+        }.show(supportFragmentManager, com.example.ui.shield.BrowserShieldBottomSheet.TAG)
+    }
+
+    private fun updateShieldControls() {
+        val app = application as SiteHubApp
+        val engine = app.adBlockEngine
+        val activeSiteUrl = webViewManager.activeTab()?.webView?.url
+            ?: savedSites.firstOrNull { it.id == selectedSiteId }?.url
+        val cfg = engine.getSiteConfig(activeSiteUrl)
+        val globalOn = engine.allowlistManager.globalEnabled
+        val tintRes = when {
+            !globalOn -> R.color.text_muted
+            cfg.allowlisted -> R.color.text_muted
+            cfg.isTemporarilyDisabled() -> R.color.badge_default_amber
+            else -> R.color.brand_cyan
+        }
+        val tint = ContextCompat.getColor(this, tintRes)
+        val total = engine.statistics.forSite(activeSiteUrl).totalBlocked
+        val labelText = if (total > 0L) {
+            "${getString(R.string.nav_shield_short)} ($total)"
+        } else {
+            getString(R.string.nav_shield_short)
+        }
+        binding.ivShieldBarIcon?.setColorFilter(tint)
+        binding.tvShieldBarLabel?.setTextColor(tint)
+        binding.tvShieldBarLabel?.text = labelText
+        binding.ivRailShieldIcon?.setColorFilter(tint)
+        binding.tvRailShieldLabel?.setTextColor(tint)
+        binding.tvRailShieldLabel?.text = labelText
     }
 
     private fun updateDetectorControls() {
@@ -707,6 +778,7 @@ class MainActivity : AppCompatActivity() {
         binding.emptySitesState.isVisible = false
         binding.webViewHost.isVisible = true
         updateDetectorControls()
+        updateShieldControls()
 
         val tab = webViewManager.showSite(site)
         updateProgressBar(tab.progress)
@@ -771,6 +843,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showTabContextDialog(site: Site) {
         val options = buildList {
+            add(getString(R.string.tab_action_shield))
             add(getString(R.string.tab_action_detector))
             add(getString(R.string.tab_action_downloads))
             add(getString(R.string.tab_action_reload))
@@ -784,6 +857,9 @@ class MainActivity : AppCompatActivity() {
             .setTitle(site.name)
             .setItems(options) { _, which ->
                 when (options[which]) {
+                    getString(R.string.tab_action_shield) -> {
+                        openBrowserShield(site.url)
+                    }
                     getString(R.string.tab_action_detector) -> {
                         startActivity(com.example.ui.downloads.DownloadsActivity.createIntent(this, openDetector = true))
                     }

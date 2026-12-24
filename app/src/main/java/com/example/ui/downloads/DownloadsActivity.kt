@@ -29,6 +29,8 @@ import com.example.downloader.detector.FormatFilter
 import com.example.downloader.detector.MediaUrlClassifier
 import com.example.downloader.detector.VideoFormatGroup
 import com.example.downloader.detector.VideoVariant
+import com.example.downloader.plugins.PluginDiagnostics
+import com.example.downloader.plugins.PluginUpdateStatus
 import com.example.downloader.model.DownloadAnalyticsSnapshot
 import com.example.downloader.model.DownloadCategory
 import com.example.downloader.model.DownloadRequestSpec
@@ -62,12 +64,14 @@ class DownloadsActivity : AppCompatActivity() {
         COMPLETED(R.string.dl_tab_completed),
         FAILED(R.string.dl_tab_failed),
         DETECTOR(R.string.vd_panel_title),
+        PLUGINS(R.string.plg_tab_title),
         SETTINGS(R.string.dl_tab_settings)
     }
 
     private lateinit var binding: ActivityDownloadsBinding
     private lateinit var downloadsAdapter: DownloadsAdapter
     private lateinit var collectionAdapter: VideoCollectionAdapter
+    private lateinit var pluginAdapter: PluginDiagnosticsAdapter
 
     private val downloadManager by lazy { (application as SiteHubApp).downloadManager }
 
@@ -98,6 +102,7 @@ class DownloadsActivity : AppCompatActivity() {
         setupHeader()
         setupTabsAndCategories()
         setupDetectorHeader()
+        setupPluginsHeader()
         setupLists()
         setupSettingsPanel()
         observeEngine()
@@ -365,6 +370,26 @@ class DownloadsActivity : AppCompatActivity() {
             adapter = collectionAdapter
             itemAnimator = null
         }
+
+        pluginAdapter = PluginDiagnosticsAdapter { plugin, enabled ->
+            downloadManager.pluginRegistry.setPluginEnabled(plugin.pluginId, enabled)
+        }
+        binding.rvPlugins.apply {
+            layoutManager = LinearLayoutManager(this@DownloadsActivity)
+            adapter = pluginAdapter
+            itemAnimator = null
+        }
+    }
+
+    private fun setupPluginsHeader() {
+        val ph = binding.pluginsHeader
+        ph.btnCrawlPageUrl.setOnClickListener { showCrawlPageDialog() }
+        ph.btnUpdatePackUrl.setOnClickListener { showUpdateRulePackUrlDialog() }
+        ph.btnImportPackJson.setOnClickListener { showImportRulePackJsonDialog() }
+        ph.btnResetPack.setOnClickListener {
+            downloadManager.pluginUpdater.resetToBundled()
+            showSnack(getString(R.string.plg_pack_reset))
+        }
     }
 
     private fun setupSettingsPanel() {
@@ -466,6 +491,18 @@ class DownloadsActivity : AppCompatActivity() {
                     }
                 }
                 launch {
+                    downloadManager.pluginRegistry.diagnosticsFlow.collect { list ->
+                        pluginAdapter.submitList(list)
+                        val tab = binding.tabSections.getTabAt(Section.PLUGINS.ordinal)
+                        tab?.text = "${getString(R.string.plg_tab_title)} (${list.size})"
+                    }
+                }
+                launch {
+                    downloadManager.pluginUpdater.statusFlow.collect { st ->
+                        renderPluginUpdateStatus(st)
+                    }
+                }
+                launch {
                     downloadManager.duplicateEvents.collect { notice ->
                         if (notice != null) {
                             downloadManager.consumeDuplicateNotice()
@@ -529,17 +566,29 @@ class DownloadsActivity : AppCompatActivity() {
         )
     }
 
+    private fun renderPluginUpdateStatus(status: PluginUpdateStatus) {
+        val ph = binding.pluginsHeader
+        ph.tvPackStatus.text = when {
+            status.isUpdating -> getString(R.string.plg_pack_updating)
+            !status.lastError.isNullOrBlank() -> "Pack ${status.packVersion} • Error: ${status.lastError}"
+            else -> getString(R.string.plg_pack_status_fmt, status.packVersion, status.loadedRuleCount)
+        }
+    }
+
     private fun applyFilters() {
         val isSettings = currentSection == Section.SETTINGS
         val isDetector = currentSection == Section.DETECTOR
+        val isPlugins = currentSection == Section.PLUGINS
 
-        binding.scrollCategories.isVisible = !isSettings && !isDetector
-        binding.layoutSearchRow.isVisible = !isSettings && !isDetector
+        binding.scrollCategories.isVisible = !isSettings && !isDetector && !isPlugins
+        binding.layoutSearchRow.isVisible = !isSettings && !isDetector && !isPlugins
         binding.detectedHeader.root.isVisible = isDetector
-        binding.fabAddDownload.isVisible = !isSettings && !isDetector
+        binding.pluginsHeader.root.isVisible = isPlugins
+        binding.rvPlugins.isVisible = isPlugins
+        binding.fabAddDownload.isVisible = !isSettings && !isDetector && !isPlugins
         binding.settingsPanel.root.isVisible = isSettings
 
-        if (isSettings) {
+        if (isSettings || isPlugins) {
             binding.rvDownloads.isVisible = false
             binding.rvDetectedMedia.isVisible = false
             binding.layoutDownloadsEmpty.isVisible = false
@@ -1015,6 +1064,87 @@ class DownloadsActivity : AppCompatActivity() {
 
     private fun showSnack(msg: String) {
         Snackbar.make(binding.root, msg, Snackbar.LENGTH_SHORT).show()
+    }
+
+    private fun showCrawlPageDialog() {
+        val input = android.widget.EditText(this).apply {
+            hint = getString(R.string.plg_dialog_crawl_hint)
+            setText(activePageUrl)
+            setPadding(48, 32, 48, 24)
+            isSingleLine = true
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.plg_dialog_crawl_title)
+            .setView(input)
+            .setNegativeButton(R.string.action_cancel, null)
+            .setPositiveButton(R.string.plg_action_crawl) { _, _ ->
+                val url = input.text?.toString()?.trim().orEmpty()
+                if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                    showSnack(getString(R.string.player_url_invalid))
+                    return@setPositiveButton
+                }
+                showSnack(getString(R.string.dl_detector_inspecting))
+                lifecycleScope.launch {
+                    val proxy = downloadManager.preferences.getSettings().proxyConfig
+                    val count = downloadManager.videoDetector.crawlPageWithPlugins(url, proxyConfig = proxy)
+                    if (count > 0) {
+                        showSnack(getString(R.string.plg_crawl_done_fmt, count))
+                        binding.tabSections.getTabAt(Section.DETECTOR.ordinal)?.select()
+                    } else {
+                        showSnack(getString(R.string.plg_crawl_none))
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun showUpdateRulePackUrlDialog() {
+        val input = android.widget.EditText(this).apply {
+            hint = getString(R.string.plg_dialog_update_hint)
+            setText(downloadManager.pluginUpdater.statusFlow.value.updateFeedUrl)
+            setPadding(48, 32, 48, 24)
+            isSingleLine = true
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.plg_dialog_update_title)
+            .setView(input)
+            .setNegativeButton(R.string.action_cancel, null)
+            .setPositiveButton(R.string.plg_action_update_url) { _, _ ->
+                val feedUrl = input.text?.toString()?.trim().orEmpty()
+                lifecycleScope.launch {
+                    val proxy = downloadManager.preferences.getSettings().proxyConfig
+                    val res = downloadManager.pluginUpdater.updateFromUrl(feedUrl, proxy)
+                    res.onSuccess { pack ->
+                        showSnack(getString(R.string.plg_pack_updated_fmt, pack.packVersion, pack.rules.size))
+                    }.onFailure { err ->
+                        showSnack(err.message ?: "Update failed")
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun showImportRulePackJsonDialog() {
+        val input = android.widget.EditText(this).apply {
+            hint = getString(R.string.plg_dialog_import_hint)
+            setPadding(48, 32, 48, 24)
+            minLines = 4
+            maxLines = 10
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.plg_dialog_import_title)
+            .setView(input)
+            .setNegativeButton(R.string.action_cancel, null)
+            .setPositiveButton(R.string.plg_action_import_json) { _, _ ->
+                val raw = input.text?.toString().orEmpty()
+                val res = downloadManager.pluginUpdater.importRulePackJson(raw)
+                res.onSuccess { pack ->
+                    showSnack(getString(R.string.plg_pack_updated_fmt, pack.packVersion, pack.rules.size))
+                }.onFailure { err ->
+                    showSnack(err.message ?: "Invalid JSON")
+                }
+            }
+            .show()
     }
 
     companion object {
