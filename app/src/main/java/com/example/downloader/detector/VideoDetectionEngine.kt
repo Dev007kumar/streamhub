@@ -39,7 +39,9 @@ import java.util.concurrent.ConcurrentHashMap
  * - Persists collection metadata locally in Room when [attachDao] is configured.
  */
 class VideoDetectionEngine(
-    private val httpEngine: HttpDownloadEngine
+    private val httpEngine: HttpDownloadEngine,
+    private val minMediaSizeBytes: Long = DEFAULT_MIN_MEDIA_SIZE_BYTES,
+    private val autoProbeSize: Boolean = true
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var dao: DownloadDao? = null
@@ -49,6 +51,7 @@ class VideoDetectionEngine(
     private val groupsByKey = ConcurrentHashMap<String, VideoFormatGroup>()
     private val redirectMap = ConcurrentHashMap<String, String>()
     private val tabActiveUrls = ConcurrentHashMap<Long, String>()
+    private val probedSizeUrls = ConcurrentHashMap.newKeySet<String>()
 
     private val _detectedFlow = MutableStateFlow<List<DetectedMedia>>(emptyList())
     val detectedFlow: StateFlow<List<DetectedMedia>> = _detectedFlow.asStateFlow()
@@ -125,6 +128,7 @@ class VideoDetectionEngine(
                 saved.forEach { entity ->
                     if (!groupsByKey.containsKey(entity.groupKey)) {
                         val variants = decodeVariantsJson(entity.variantsJson)
+                            .filterNot { isTooSmall(it.sizeBytes) }
                         if (variants.isNotEmpty()) {
                             groupsByKey[entity.groupKey] = VideoFormatGroup(
                                 groupKey = entity.groupKey,
@@ -139,6 +143,8 @@ class VideoDetectionEngine(
                                 detectedAtMs = entity.detectedAtMs,
                                 sourceKind = entity.sourceKind
                             )
+                        } else {
+                            runCatching { downloadDao.deleteDetectedByGroupKey(entity.groupKey) }
                         }
                     }
                 }
@@ -234,6 +240,11 @@ class VideoDetectionEngine(
 
         // Update flat backward-compatible list
         val existingFlat = detectedByKey[normalized]
+        val effectiveSize = if (knownSizeBytes > 0L) knownSizeBytes else (existingFlat?.sizeBytes ?: -1L)
+        if (isTooSmall(knownSizeBytes) || (knownSizeBytes <= 0L && isTooSmall(existingFlat?.sizeBytes ?: -1L))) {
+            return null
+        }
+
         val mergedFlat = DetectedMedia(
             id = existingFlat?.id ?: java.util.UUID.randomUUID().toString(),
             url = cleanUrl,
@@ -247,7 +258,7 @@ class VideoDetectionEngine(
             } else {
                 kind
             },
-            sizeBytes = existingFlat?.sizeBytes ?: -1L,
+            sizeBytes = effectiveSize,
             durationMs = if (durationMs > 0L) durationMs else existingFlat?.durationMs ?: -1L,
             width = if (width > 0) width else existingFlat?.width ?: 0,
             height = if (inferredHeight > 0) inferredHeight else existingFlat?.height ?: 0,
@@ -270,7 +281,6 @@ class VideoDetectionEngine(
             durationMs = durationMs,
             kind = kind
         )
-        val effectiveSize = if (knownSizeBytes > 0L) knownSizeBytes else (existingFlat?.sizeBytes ?: -1L)
         val newVariant = VideoVariant(
             url = cleanUrl,
             normalizedUrl = normalized,
@@ -319,6 +329,11 @@ class VideoDetectionEngine(
         groupsByKey[groupKey] = updatedGroup
         persistGroupAsync(updatedGroup)
         publish()
+
+        // Silently probe unprobed direct video/audio files so tiny KB files are dropped automatically.
+        if (autoProbeSize && effectiveSize <= 0L && (kind == MediaKind.DIRECT_VIDEO || kind == MediaKind.AUDIO_FILE) && !newVariant.isDrmProtected) {
+            scheduleSizeProbe(groupKey, newVariant)
+        }
 
         // Record non-plugin direct/DOM/network candidates into plugin diagnostics (skips re-entrancy for plugin-emitted items)
         if (!sourceKind.contains(":")) {
@@ -472,8 +487,26 @@ class VideoDetectionEngine(
                                     formatLabel = MediaUrlClassifier.formatLabel(meta.finalUrl, meta.contentType, v.kind)
                                 )
                             } else v
+                        }.filterNot { isTooSmall(it.sizeBytes) }
+                        if (updatedVariants.isEmpty()) {
+                            groupsByKey.remove(group.groupKey)
+                            group.variants.forEach { detectedByKey.remove(it.normalizedUrl) }
+                            scope.launch { runCatching { dao?.deleteDetectedByGroupKey(group.groupKey) } }
+                            publish()
+                            return@withContext null
                         }
-                        group.copy(variants = updatedVariants, availability = VideoAvailability.DOWNLOADABLE)
+                        if (isTooSmall(meta.contentLength)) {
+                            detectedByKey.remove(primary.normalizedUrl)
+                        } else if (meta.contentLength > 0L) {
+                            detectedByKey[primary.normalizedUrl]?.let { existing ->
+                                detectedByKey[primary.normalizedUrl] = existing.copy(
+                                    sizeBytes = meta.contentLength,
+                                    mimeType = meta.contentType ?: existing.mimeType
+                                )
+                            }
+                        }
+                        val avail = resolveAvailability(updatedVariants, group.drmReason)
+                        group.copy(variants = updatedVariants, availability = avail)
                     },
                     onFailure = { err ->
                         val isAuth = err is DownloadEngineException &&
@@ -573,6 +606,7 @@ class VideoDetectionEngine(
         detectedByKey.clear()
         groupsByKey.clear()
         redirectMap.clear()
+        probedSizeUrls.clear()
         scope.launch { runCatching { dao?.clearAllDetectedVideos() } }
         publish()
     }
@@ -586,10 +620,10 @@ class VideoDetectionEngine(
     fun countForPage(pageUrl: String): Int {
         val clean = pageUrl.substringBefore('#')
         return if (clean.isBlank()) {
-            groupsByKey.values.count { it.canDownload }
+            groupsByKey.values.count { it.canDownload && !isTooSmall(it.bestSizeBytes) }
         } else {
             groupsByKey.values.count {
-                it.pageUrl.substringBefore('#') == clean && it.canDownload
+                it.pageUrl.substringBefore('#') == clean && it.canDownload && !isTooSmall(it.bestSizeBytes)
             }
         }
     }
@@ -598,10 +632,11 @@ class VideoDetectionEngine(
         groups: List<VideoFormatGroup>,
         activeDownloadUrls: Set<String>
     ): CollectionStats {
-        val downloading = groups.count { g -> g.variants.any { it.normalizedUrl in activeDownloadUrls } }
+        val visible = groups.filterNot { isTooSmall(it.bestSizeBytes) }
+        val downloading = visible.count { g -> g.variants.any { it.normalizedUrl in activeDownloadUrls } }
         return CollectionStats(
-            totalDetected = groups.size,
-            downloadableCount = groups.count { it.canDownload },
+            totalDetected = visible.size,
+            downloadableCount = visible.count { it.canDownload },
             downloadingCount = downloading,
             detectionState = _detectionState.value
         )
@@ -616,25 +651,34 @@ class VideoDetectionEngine(
         sort: CollectionSort
     ): List<VideoFormatGroup> {
         val cleanPage = pageUrlFilter?.substringBefore('#')
-        val filtered = groups.filter { g ->
-            val pageOk = cleanPage.isNullOrBlank() || g.pageUrl.substringBefore('#') == cleanPage
+        val filtered = groups.mapNotNull { g ->
+            val validVariants = if (g.variants.any { isTooSmall(it.sizeBytes) }) {
+                g.variants.filterNot { isTooSmall(it.sizeBytes) }
+            } else {
+                g.variants
+            }
+            if (g.variants.isNotEmpty() && validVariants.isEmpty()) return@mapNotNull null
+            if (isTooSmall(g.bestSizeBytes)) return@mapNotNull null
+            val candidate = if (validVariants.size != g.variants.size) g.copy(variants = validVariants) else g
+
+            val pageOk = cleanPage.isNullOrBlank() || candidate.pageUrl.substringBefore('#') == cleanPage
             val queryOk = searchQuery.isBlank() ||
-                g.title.contains(searchQuery, ignoreCase = true) ||
-                g.primaryUrl.contains(searchQuery, ignoreCase = true)
+                candidate.title.contains(searchQuery, ignoreCase = true) ||
+                candidate.primaryUrl.contains(searchQuery, ignoreCase = true)
             val formatOk = when (formatFilter) {
                 FormatFilter.ALL -> true
-                FormatFilter.MP4 -> g.variants.any { it.formatLabel.equals("MP4", true) || it.formatLabel.equals("M4V", true) }
-                FormatFilter.WEBM -> g.variants.any { it.formatLabel.equals("WEBM", true) }
-                FormatFilter.HLS -> g.variants.any { it.kind == MediaKind.HLS_STREAM }
-                FormatFilter.DASH -> g.variants.any { it.kind == MediaKind.DASH_STREAM }
-                FormatFilter.AUDIO -> g.variants.any { it.kind == MediaKind.AUDIO_FILE }
+                FormatFilter.MP4 -> candidate.variants.any { it.formatLabel.equals("MP4", true) || it.formatLabel.equals("M4V", true) }
+                FormatFilter.WEBM -> candidate.variants.any { it.formatLabel.equals("WEBM", true) }
+                FormatFilter.HLS -> candidate.variants.any { it.kind == MediaKind.HLS_STREAM }
+                FormatFilter.DASH -> candidate.variants.any { it.kind == MediaKind.DASH_STREAM }
+                FormatFilter.AUDIO -> candidate.variants.any { it.kind == MediaKind.AUDIO_FILE }
             }
             val availOk = when (availabilityFilter) {
                 AvailabilityFilter.ALL -> true
-                AvailabilityFilter.DOWNLOADABLE -> g.canDownload
-                AvailabilityFilter.RESTRICTED -> !g.canDownload
+                AvailabilityFilter.DOWNLOADABLE -> candidate.canDownload
+                AvailabilityFilter.RESTRICTED -> !candidate.canDownload
             }
-            pageOk && queryOk && formatOk && availOk
+            if (pageOk && queryOk && formatOk && availOk) candidate else null
         }
 
         return when (sort) {
@@ -774,16 +818,79 @@ class VideoDetectionEngine(
         out
     }.getOrDefault(emptyList())
 
+    private fun isTooSmall(sizeBytes: Long): Boolean =
+        sizeBytes in 1L until minMediaSizeBytes
+
+    private fun scheduleSizeProbe(groupKey: String, variant: VideoVariant) {
+        if (!probedSizeUrls.add(variant.normalizedUrl)) return
+        scope.launch {
+            val headers = variant.referer?.takeIf { it.isNotBlank() }?.let { mapOf("Referer" to it) }.orEmpty()
+            val meta = httpEngine.probe(
+                url = variant.url,
+                headers = headers,
+                cookies = variant.cookies,
+                userAgent = variant.userAgent
+            ).getOrNull() ?: return@launch
+            val contentLength = meta.contentLength
+            if (contentLength <= 0L) return@launch
+
+            val currentGroup = groupsByKey[groupKey] ?: return@launch
+            if (isTooSmall(contentLength)) {
+                detectedByKey.remove(variant.normalizedUrl)
+                val remaining = currentGroup.variants.filterNot {
+                    it.normalizedUrl == variant.normalizedUrl || isTooSmall(it.sizeBytes)
+                }
+                if (remaining.isEmpty()) {
+                    groupsByKey.remove(groupKey)
+                    currentGroup.variants.forEach { detectedByKey.remove(it.normalizedUrl) }
+                    runCatching { dao?.deleteDetectedByGroupKey(groupKey) }
+                } else {
+                    val updated = currentGroup.copy(
+                        variants = remaining,
+                        availability = resolveAvailability(remaining, currentGroup.drmReason)
+                    )
+                    groupsByKey[groupKey] = updated
+                    persistGroupAsync(updated)
+                }
+                publish()
+            } else {
+                detectedByKey[variant.normalizedUrl]?.let { existing ->
+                    detectedByKey[variant.normalizedUrl] = existing.copy(
+                        sizeBytes = maxOf(existing.sizeBytes, contentLength),
+                        mimeType = meta.contentType ?: existing.mimeType
+                    )
+                }
+                val updatedVariants = currentGroup.variants.map { v ->
+                    if (v.normalizedUrl == variant.normalizedUrl) {
+                        v.copy(
+                            sizeBytes = maxOf(v.sizeBytes, contentLength),
+                            mimeType = meta.contentType ?: v.mimeType,
+                            formatLabel = MediaUrlClassifier.formatLabel(meta.finalUrl, meta.contentType, v.kind)
+                        )
+                    } else v
+                }
+                val updated = currentGroup.copy(variants = updatedVariants)
+                groupsByKey[groupKey] = updated
+                persistGroupAsync(updated)
+                publish()
+            }
+        }
+    }
+
     private fun publish() {
         _detectedFlow.value = detectedByKey.values
+            .filterNot { isTooSmall(it.sizeBytes) }
             .sortedByDescending { it.detectedAtMs }
             .take(150)
         _collectionsFlow.value = groupsByKey.values
+            .filterNot { isTooSmall(it.bestSizeBytes) }
             .sortedByDescending { it.detectedAtMs }
             .take(150)
     }
 
     companion object {
+        const val DEFAULT_MIN_MEDIA_SIZE_BYTES = 256L * 1024L
+
         fun classify(url: String, mimeType: String? = null, isDrmHint: Boolean = false): MediaKind? =
             MediaUrlClassifier.classify(url, mimeType, isDrmHint)
 

@@ -55,8 +55,35 @@ object CosmeticShieldScript {
             """
             if (!window.__sitehubPopupGuard) {
               window.__sitehubPopupGuard = true;
+              var __sitehubOrigOpen = window.open;
+              var __sitehubBlockedPop = /(popads\.net|popcash\.net|propellerads\.com|propu\.sh|popunder\.net|exoclick\.com|exosrv\.com|juicyads\.com|trafficjunky\.net|trafficstars\.com|clickadu\.com|hilltopads\.net|adsterra\.com|highperformanceformat\.com|profitableratecpm\.com|onclkds\.com|onclickalgo\.com|onclickmax\.com|onclickperformance\.com|tsyndicate\.com|adspyglass\.com|clksite\.com|go2cloud\.org|alwingulla\.com|dolohen\.com|effectivegatecpm\.com|rtmark\.net|shorte\.st|adf\.ly|ouo\.io|bc\.vc|clk\.sh|linkvertise\.com|doubleclick\.net|googleadservices\.com|googlesyndication\.com)/i;
+              var __sitehubRawIpRe = /^(\d{1,3}\.){3}\d{1,3}$/;
+              var __sitehubLastGesture = 0;
+              var __sitehubLastOpen = 0;
+              var __sitehubMark = function() { __sitehubLastGesture = Date.now(); };
+              document.addEventListener('click', __sitehubMark, true);
+              document.addEventListener('touchend', __sitehubMark, true);
+              document.addEventListener('keydown', __sitehubMark, true);
               try {
-                window.open = function() { return null; };
+                window.open = function(url, target, features) {
+                  var raw = (typeof url === 'string') ? url.trim() : '';
+                  var now = Date.now();
+                  if ((now - __sitehubLastGesture) >= 1200) return null;
+                  if (!raw || raw === 'about:blank') return null;
+                  try {
+                    var parsed = new URL(raw, window.location.href);
+                    var proto = (parsed.protocol || '').toLowerCase();
+                    if (proto !== 'http:' && proto !== 'https:') return null;
+                    var host = (parsed.hostname || '').toLowerCase();
+                    if (!host || __sitehubRawIpRe.test(host) || host.indexOf(':') !== -1) return null;
+                    if (__sitehubBlockedPop.test(host)) return null;
+                    if (parsed.origin !== window.location.origin) {
+                      if ((now - __sitehubLastOpen) < 800) return null;
+                      __sitehubLastOpen = now;
+                    }
+                    return __sitehubOrigOpen ? __sitehubOrigOpen.call(window, raw, target, features) : null;
+                  } catch (e) { return null; }
+                };
               } catch (e) {}
             }
             """.trimIndent()

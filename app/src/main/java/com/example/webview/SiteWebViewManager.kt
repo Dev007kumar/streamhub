@@ -59,6 +59,12 @@ class SiteWebViewManager(
 
     fun activeTab(): SiteWebViewTab? = activeSiteId?.let { tabsById[it] }
 
+    fun loadUrlInActive(url: String): Boolean {
+        val tab = activeTab() ?: return false
+        tab.loadUrl(url)
+        return true
+    }
+
     fun reloadSite(site: Site) {
         val tab = tabsById[site.id]
         if (tab != null) {

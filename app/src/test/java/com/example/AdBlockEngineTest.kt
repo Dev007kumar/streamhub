@@ -423,6 +423,11 @@ class AdBlockEngineTest {
         assertTrue(script.contains("__streamhub_cosmetic_css"))
         assertTrue(script.contains("MutationObserver"))
         assertTrue(script.contains("__streamhubPopupGuard"))
+        assertTrue(script.contains("__shLastCrossOpenTs"))
+        assertTrue(script.contains("proto !== 'http:' && proto !== 'https:'"))
+        assertTrue(script.contains("__shRawIpRe"))
+        assertTrue(script.contains("adsterra"))
+        assertTrue(script.contains("popads"))
         assertFalse(script.contains("addJavascriptInterface"))
     }
 

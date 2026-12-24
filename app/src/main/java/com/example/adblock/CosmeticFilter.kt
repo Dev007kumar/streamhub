@@ -81,15 +81,17 @@ class CosmeticFilter {
             """.trimIndent()
         } else ""
 
-        // Gesture- & allowlist-aware window.open guard (preserves same-origin, OAuth, and payment windows)
+        // Gesture- & allowlist-aware window.open guard (preserves same-origin, OAuth, payment, and legitimate user-tapped video links while blocking ads & pop-unders)
         val popupBlock = if (blockPopups) {
             """
             if (!window.__streamhubPopupGuard) {
               window.__streamhubPopupGuard = true;
               var __shOrigOpen = window.open;
               var __shTrusted = /(accounts\.google\.com|appleid\.apple\.com|login\.microsoftonline\.com|github\.com|auth0\.com|okta\.com|stripe\.com|paypal\.com|razorpay\.com|adyen\.com|braintreegateway\.com|challenges\.cloudflare\.com)/i;
-              var __shBlockedPop = /(popads\.net|popcash\.net|propellerads\.com|propu\.sh|exoclick\.com|clickadu\.com|adsterra\.com|onclkds\.com|onclickalgo\.com|tsyndicate\.com|alwingulla\.com|effectivegatecpm\.com|shorte\.st|adf\.ly)/i;
+              var __shBlockedPop = /(popads\.net|popcash\.net|propellerads\.com|propu\.sh|popunder\.net|exoclick\.com|exosrv\.com|juicyads\.com|trafficjunky\.net|trafficstars\.com|clickadu\.com|hilltopads\.net|adsterra\.com|highperformanceformat\.com|profitableratecpm\.com|onclkds\.com|onclickalgo\.com|onclickmax\.com|onclickperformance\.com|tsyndicate\.com|adspyglass\.com|clksite\.com|go2cloud\.org|alwingulla\.com|dolohen\.com|effectivegatecpm\.com|rtmark\.net|shorte\.st|adf\.ly|ouo\.io|bc\.vc|clk\.sh|linkvertise\.com|doubleclick\.net|googleadservices\.com|googlesyndication\.com)/i;
+              var __shRawIpRe = /^(\d{1,3}\.){3}\d{1,3}$/;
               var __shLastGestureTs = 0;
+              var __shLastCrossOpenTs = 0;
               var __shMarkGesture = function() { __shLastGestureTs = Date.now(); };
               document.addEventListener('click', __shMarkGesture, true);
               document.addEventListener('touchend', __shMarkGesture, true);
@@ -97,23 +99,26 @@ class CosmeticFilter {
               try {
                 window.open = function(url, target, features) {
                   var raw = (typeof url === 'string') ? url.trim() : '';
-                  var gestureFresh = (Date.now() - __shLastGestureTs) < 1200;
+                  var now = Date.now();
+                  var gestureFresh = (now - __shLastGestureTs) < 1200;
                   if (!gestureFresh) return null;
                   if (!raw || raw === 'about:blank') return null;
                   try {
                     var parsed = new URL(raw, window.location.href);
+                    var proto = (parsed.protocol || '').toLowerCase();
+                    if (proto !== 'http:' && proto !== 'https:') return null;
                     var host = (parsed.hostname || '').toLowerCase();
+                    if (!host || __shRawIpRe.test(host) || host.indexOf(':') !== -1) return null;
                     if (__shBlockedPop.test(host)) return null;
-                    if (__shTrusted.test(host)) {
+                    if (__shTrusted.test(host) || parsed.origin === window.location.origin) {
                       return __shOrigOpen ? __shOrigOpen.call(window, raw, target, features) : null;
                     }
-                    if (parsed.origin === window.location.origin) {
-                      return __shOrigOpen ? __shOrigOpen.call(window, raw, target, features) : null;
-                    }
+                    if ((now - __shLastCrossOpenTs) < 800) return null;
+                    __shLastCrossOpenTs = now;
+                    return __shOrigOpen ? __shOrigOpen.call(window, raw, target, features) : null;
                   } catch (e) {
                     return null;
                   }
-                  return null;
                 };
               } catch (e) {}
             }

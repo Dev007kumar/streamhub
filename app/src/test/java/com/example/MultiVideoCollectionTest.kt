@@ -9,6 +9,7 @@ import com.example.downloader.detector.VideoAvailability
 import com.example.downloader.detector.VideoDetectionEngine
 import com.example.downloader.network.HttpDownloadEngine
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -246,5 +247,170 @@ class MultiVideoCollectionTest {
             listOf("Large 500MB", "Medium 50MB", "Small 5MB", "Unknown Size"),
             sorted.map { it.title }
         )
+    }
+
+    @Test
+    fun ignoresLowKbFilesOnRegistrationAndKeepsUnknownAndLargeFiles() {
+        val page = "https://filter.example.org/watch"
+        val tinyMp4 = engine.registerCandidate(
+            url = "https://cdn.example.org/tiny_ad.mp4",
+            pageUrl = page,
+            title = "Tiny Ad",
+            knownSizeBytes = 20L * 1024L
+        )
+        val justBelowThreshold = engine.registerCandidate(
+            url = "https://cdn.example.org/small_ping.mp3",
+            pageUrl = page,
+            title = "Small Ping",
+            knownSizeBytes = VideoDetectionEngine.DEFAULT_MIN_MEDIA_SIZE_BYTES - 1L
+        )
+        val atThreshold = engine.registerCandidate(
+            url = "https://cdn.example.org/boundary_clip.mp4",
+            pageUrl = page,
+            title = "Boundary Clip",
+            knownSizeBytes = VideoDetectionEngine.DEFAULT_MIN_MEDIA_SIZE_BYTES
+        )
+        val largeVideo = engine.registerCandidate(
+            url = "https://cdn.example.org/full_video.mp4",
+            pageUrl = page,
+            title = "Full Video",
+            knownSizeBytes = 5L * 1024L * 1024L
+        )
+        val unknownHls = engine.registerCandidate(
+            url = "https://cdn.example.org/stream/master.m3u8",
+            pageUrl = page,
+            title = "Unknown HLS"
+        )
+
+        assertNull(tinyMp4)
+        assertNull(justBelowThreshold)
+        assertNotNull(atThreshold)
+        assertNotNull(largeVideo)
+        assertNotNull(unknownHls)
+
+        assertEquals(3, engine.collectionsFlow.value.size)
+        assertEquals(3, engine.detectedFlow.value.size)
+        assertEquals(3, engine.countForPage(page))
+        assertEquals(
+            setOf("Boundary Clip", "Full Video", "Unknown HLS"),
+            engine.collectionsFlow.value.map { it.title }.toSet()
+        )
+        assertEquals(
+            5L * 1024L * 1024L,
+            engine.detectedFlow.value.first { it.title == "Full Video" }.sizeBytes
+        )
+    }
+
+    @Test
+    fun filterAndSortAndStatsExcludeLowKbGroupsAndVariants() {
+        val page = "https://filter.example.org/list"
+        engine.registerCandidate("https://cdn.example.org/a.mp4", pageUrl = page, title = "Tiny Only")
+        engine.registerCandidate("https://cdn.example.org/b.mp4", pageUrl = page, title = "Real Video")
+        engine.registerCandidate("https://cdn.example.org/c.mp4", pageUrl = page, title = "Unknown Size")
+
+        val crafted = engine.collectionsFlow.value.map { g ->
+            when (g.title) {
+                "Tiny Only" -> g.copy(variants = g.variants.map { it.copy(sizeBytes = 42L * 1024L) })
+                "Real Video" -> g.copy(
+                    variants = listOf(
+                        g.variants.first().copy(sizeBytes = 10L * 1024L, normalizedUrl = "tiny-variant"),
+                        g.variants.first().copy(sizeBytes = 4L * 1024L * 1024L, normalizedUrl = "real-variant")
+                    )
+                )
+                else -> g
+            }
+        }
+
+        val stats = engine.statsForGroups(crafted, emptySet())
+        assertEquals(2, stats.totalDetected)
+        assertEquals(2, stats.downloadableCount)
+
+        val visible = engine.filterAndSort(
+            groups = crafted,
+            pageUrlFilter = null,
+            searchQuery = "",
+            formatFilter = FormatFilter.ALL,
+            availabilityFilter = AvailabilityFilter.ALL,
+            sort = CollectionSort.SIZE_DESC
+        )
+        assertEquals(listOf("Real Video", "Unknown Size"), visible.map { it.title })
+        assertEquals(1, visible.first { it.title == "Real Video" }.variants.size)
+        assertEquals(4L * 1024L * 1024L, visible.first { it.title == "Real Video" }.bestSizeBytes)
+    }
+
+    @Test
+    fun validateAndEnrichGroupRemovesProbedLowKbFileAndKeepsLargeFile() = kotlinx.coroutines.runBlocking {
+        val stubClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val url = chain.request().url.toString()
+                val length = if (url.contains("tiny_clip")) (48L * 1024L) else (2L * 1024L * 1024L)
+                okhttp3.Response.Builder()
+                    .request(chain.request())
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .header("Content-Type", "video/mp4")
+                    .header("Content-Length", length.toString())
+                    .header("Accept-Ranges", "bytes")
+                    .body(ByteArray(0).toResponseBody(null))
+                    .build()
+            }
+            .build()
+        val probingEngine = VideoDetectionEngine(HttpDownloadEngine(stubClient), autoProbeSize = false)
+        val page = "https://probe.example.org/watch"
+
+        probingEngine.registerCandidate("https://probe.example.org/tiny_clip.mp4", pageUrl = page, title = "Tiny Clip")
+        probingEngine.registerCandidate("https://probe.example.org/big_clip.mp4", pageUrl = page, title = "Big Clip")
+
+        val tinyId = probingEngine.collectionsFlow.value.first { it.title == "Tiny Clip" }.id
+        val bigId = probingEngine.collectionsFlow.value.first { it.title == "Big Clip" }.id
+
+        val tinyResult = probingEngine.validateAndEnrichGroup(tinyId)
+        val bigResult = probingEngine.validateAndEnrichGroup(bigId)
+
+        assertNull(tinyResult)
+        assertNotNull(bigResult)
+        assertEquals(2L * 1024L * 1024L, bigResult!!.bestSizeBytes)
+        assertEquals(listOf("Big Clip"), probingEngine.collectionsFlow.value.map { it.title })
+        assertEquals(1, probingEngine.countForPage(page))
+    }
+
+    @Test
+    fun autoSizeProbeRemovesLowKbFileInBackground() {
+        val probed = java.util.concurrent.CountDownLatch(2)
+        val stubClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val url = chain.request().url.toString()
+                val length = if (url.contains("tiny_auto")) (16L * 1024L) else (3L * 1024L * 1024L)
+                probed.countDown()
+                okhttp3.Response.Builder()
+                    .request(chain.request())
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .header("Content-Type", "video/mp4")
+                    .header("Content-Length", length.toString())
+                    .header("Accept-Ranges", "bytes")
+                    .body(ByteArray(0).toResponseBody(null))
+                    .build()
+            }
+            .build()
+        val autoEngine = VideoDetectionEngine(HttpDownloadEngine(stubClient))
+        val page = "https://auto.example.org/watch"
+
+        autoEngine.registerCandidate("https://auto.example.org/tiny_auto.mp4", pageUrl = page, title = "Tiny Auto")
+        autoEngine.registerCandidate("https://auto.example.org/big_auto.mp4", pageUrl = page, title = "Big Auto")
+
+        assertTrue(probed.await(3, java.util.concurrent.TimeUnit.SECONDS))
+        val deadline = System.currentTimeMillis() + 2000L
+        while (System.currentTimeMillis() < deadline) {
+            val current = autoEngine.collectionsFlow.value
+            if (current.size == 1 && current.single().bestSizeBytes == 3L * 1024L * 1024L) {
+                break
+            }
+            Thread.sleep(20L)
+        }
+        assertEquals(listOf("Big Auto"), autoEngine.collectionsFlow.value.map { it.title })
+        assertEquals(3L * 1024L * 1024L, autoEngine.collectionsFlow.value.single().bestSizeBytes)
     }
 }

@@ -467,7 +467,11 @@ class MainActivity : AppCompatActivity() {
                         getString(R.string.webview_external_redirect_blocked, host),
                         Snackbar.LENGTH_LONG
                     ).setAction(R.string.webview_open_external_action) {
-                        openInExternalBrowser(url)
+                        val isHttp = url.startsWith("http://", ignoreCase = true) ||
+                            url.startsWith("https://", ignoreCase = true)
+                        if (!isHttp || !webViewManager.loadUrlInActive(url)) {
+                            openInExternalBrowser(url)
+                        }
                     }.show()
                 }
 

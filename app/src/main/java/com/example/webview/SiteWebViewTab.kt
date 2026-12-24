@@ -432,11 +432,20 @@ class SiteWebViewTab(
                     AdTrackerBlocker.syncCountFromEngine()
                     if (popupDecision.allow && !targetUrl.isNullOrBlank()) {
                         // Load trusted auth/payment or user-initiated same-site window inside this WebView tab safely
+                        pendingMainFrameUrl = targetUrl
                         view?.loadUrl(targetUrl)
                         return false
                     }
-                    if (popupDecision.promptUser && !targetUrl.isNullOrBlank()) {
-                        callbacks.onConfirmExternalUrl(targetUrl, UrlUtils.displayHost(targetUrl))
+                    if (popupDecision.promptUser && isUserGesture && !targetUrl.isNullOrBlank()) {
+                        val effectiveBlockAds = app?.adBlockEngine?.getSiteConfig(pageUrl)?.let { cfg ->
+                            app.adBlockEngine.allowlistManager.isProtectionActiveForSite(pageUrl) && cfg.blockAds
+                        } ?: site.settings.blockAds
+                        if (!isBlockedAdOrUnsafeLink(targetUrl, pageUrl, app, effectiveBlockAds)) {
+                            pendingMainFrameUrl = targetUrl
+                            view?.loadUrl(targetUrl)
+                        } else {
+                            AdTrackerBlocker.recordBlocked()
+                        }
                         return false
                     }
                 }
@@ -494,11 +503,15 @@ class SiteWebViewTab(
         isRedirect: Boolean
     ): Boolean {
         val app = context.applicationContext as? com.example.SiteHubApp
+        val currentPageUrl = webView.url?.takeIf {
+            it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
+        } ?: pendingMainFrameUrl ?: site.url
+
         if (isMainFrame && app != null) {
             val redirectDecision = app.adBlockEngine.evaluateNavigation(
                 tabId = site.id,
                 targetUrl = targetUrl,
-                siteHomeUrl = site.url,
+                siteHomeUrl = currentPageUrl,
                 hasUserGesture = hasGesture,
                 isRedirect = isRedirect,
                 siteBlockAdsOverride = site.settings.blockAds,
@@ -509,15 +522,15 @@ class SiteWebViewTab(
                 return true
             }
         }
-        val siteCfg = app?.adBlockEngine?.getSiteConfig(site.url)
-        val shieldActiveForSite = app?.adBlockEngine?.allowlistManager?.isProtectionActiveForSite(site.url) ?: true
+        val siteCfg = app?.adBlockEngine?.getSiteConfig(currentPageUrl)
+        val shieldActiveForSite = app?.adBlockEngine?.allowlistManager?.isProtectionActiveForSite(currentPageUrl) ?: true
         val effectiveBlockAds = shieldActiveForSite && (siteCfg?.blockAds ?: site.settings.blockAds)
         val effectiveBlockPopups = shieldActiveForSite && (siteCfg?.blockPopups ?: site.settings.blockPopups)
 
-        val isBlockedAd = isMainFrame && effectiveBlockAds && AdTrackerBlocker.shouldBlock(targetUrl, site.url)
+        val isBlockedAd = isMainFrame && isBlockedAdOrUnsafeLink(targetUrl, currentPageUrl, app, effectiveBlockAds)
         return when (
             DomainPolicy.classifyExternalAction(
-                siteHomeUrl = site.url,
+                siteHomeUrl = currentPageUrl,
                 targetUrl = targetUrl,
                 isMainFrame = isMainFrame,
                 hasGesture = hasGesture,
@@ -533,14 +546,45 @@ class SiteWebViewTab(
                 true
             }
             DomainPolicy.ExternalNavigationAction.CONFIRM_EXTERNAL -> {
-                callbacks.onConfirmExternalUrl(targetUrl, UrlUtils.displayHost(targetUrl))
-                true
+                // Keep legitimate user-tapped links inside SiteHub's WebView so video detection stays active.
+                if (isBlockedAd) {
+                    AdTrackerBlocker.recordBlocked()
+                    true
+                } else {
+                    pendingMainFrameUrl = targetUrl
+                    false
+                }
             }
             DomainPolicy.ExternalNavigationAction.BLOCK_SILENTLY -> {
                 if (isBlockedAd) AdTrackerBlocker.recordBlocked()
                 true
             }
         }
+    }
+
+    private fun isBlockedAdOrUnsafeLink(
+        targetUrl: String,
+        pageUrl: String,
+        app: com.example.SiteHubApp?,
+        effectiveBlockAds: Boolean
+    ): Boolean {
+        val scheme = targetUrl.trim().substringBefore(':').lowercase()
+        if (scheme != "http" && scheme != "https") return false
+        val targetHost = runCatching { java.net.URI(targetUrl).host?.lowercase()?.removePrefix("www.") }.getOrNull()
+            ?: return true
+        if (SslErrorPolicy.isIpAddress(targetHost)) return true
+        if (app?.adBlockEngine?.popupBlocker?.isPopupAdHost(targetHost) == true) return true
+        if (app?.adBlockEngine?.redirectProtection?.isKnownRedirector(targetHost) == true) return true
+        if (!effectiveBlockAds) return false
+        if (AdTrackerBlocker.shouldBlock(targetUrl, pageUrl)) return true
+        val navBlock = app?.adBlockEngine?.evaluateSubResource(
+            requestUrl = targetUrl,
+            pageUrl = pageUrl,
+            destHeader = "document",
+            siteBlockAdsOverride = true,
+            recordStats = false
+        )?.blocked == true
+        return navBlock
     }
 
     private fun configureSwipeRefresh() {
@@ -732,6 +776,15 @@ class SiteWebViewTab(
         } else {
             android.webkit.WebSettings.LOAD_DEFAULT
         }
+    }
+
+    fun loadUrl(url: String) {
+        hasMainFrameError = false
+        displayedErrorUrl = null
+        errorBinding.root.isVisible = false
+        webView.isVisible = true
+        pendingMainFrameUrl = url
+        webView.loadUrl(url)
     }
 
     fun canGoBack(): Boolean = webView.canGoBack()
